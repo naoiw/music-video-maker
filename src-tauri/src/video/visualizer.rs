@@ -8,7 +8,6 @@ use crate::{
     ffmpeg::Tool,
 };
 use serde::Deserialize;
-use std::path::Path;
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
