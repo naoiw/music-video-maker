@@ -1519,7 +1519,6 @@ fn visualizer_validates_color_and_keeps_file_inputs_finite() {
     let mut layer = overlay("", 80);
     layer.visualizer = Some(visualizer::Visualizer {
         style: visualizer::Style::Frequency,
-        audio_source: visualizer::AudioSource::Processed,
         color: "#ffffff".into(),
         transparent: true,
     });
@@ -1587,11 +1586,6 @@ fn encodes_all_visualizer_styles_and_preserves_audio_duration() {
         let mut layer = overlay("", 100);
         layer.visualizer = Some(visualizer::Visualizer {
             style,
-            audio_source: if index.is_multiple_of(2) {
-                visualizer::AudioSource::Original
-            } else {
-                visualizer::AudioSource::Processed
-            },
             color: "#ffffff".into(),
             transparent: true,
         });
@@ -1631,7 +1625,7 @@ fn encodes_all_visualizer_styles_and_preserves_audio_duration() {
 
 #[test]
 #[ignore = "requires FFmpeg and FFprobe"]
-fn visualizers_follow_tone_onset_and_selected_audio_source() {
+fn visualizers_follow_tone_onset_and_output_audio_gain() {
     let dir = tempfile::tempdir().unwrap();
     let audio = dir.path().join("tone.wav");
     let base = dir.path().join("base.png");
@@ -1654,20 +1648,18 @@ fn visualizers_follow_tone_onset_and_selected_audio_source() {
         .unwrap();
     let filters: Vec<audio_filters::FilterEntry> =
         serde_json::from_str(r#"[{"enabled":true,"filter":{"kind":"gain","gainDb":-6}}]"#).unwrap();
-    let mut original = overlay("", 100);
-    original.x = 1000;
-    original.y = 2000;
-    original.width = 8000;
-    original.height = 2000;
-    original.visualizer = Some(visualizer::Visualizer {
+    let mut layer = overlay("", 100);
+    layer.x = 1000;
+    layer.y = 2000;
+    layer.width = 8000;
+    layer.height = 2000;
+    layer.visualizer = Some(visualizer::Visualizer {
         style: visualizer::Style::Volume,
-        audio_source: visualizer::AudioSource::Original,
         color: "#ffffff".into(),
         transparent: true,
     });
-    let mut processed = original.clone();
-    processed.y = 6000;
-    processed.visualizer.as_mut().unwrap().audio_source = visualizer::AudioSource::Processed;
+    let mut second = layer.clone();
+    second.y = 6000;
     let info = encode_video(
         audio.to_str().unwrap(),
         base.to_str().unwrap(),
@@ -1677,21 +1669,86 @@ fn visualizers_follow_tone_onset_and_selected_audio_source() {
             ..cpu_settings()
         },
         &filters,
-        &[original, processed],
+        &[layer.clone(), second],
         &EncodeJob::default(),
     )
     .unwrap();
     assert!((info.duration_seconds - 2.0).abs() < 0.2);
-    // At 60% of the bar width, only the original 0.8-amplitude tone
-    // reaches this point; the processed tone is approximately 0.4.
-    let before = sample_color_at(&output, "0.2", "crop=2:2:1112:324,format=rgb24");
-    let original = sample_color_at(&output, "1.0", "crop=2:2:1112:324,format=rgb24");
-    let processed = sample_color_at(&output, "1.0", "crop=2:2:1112:756,format=rgb24");
-    assert_eq!(original.len(), 12);
+    // Both meters use the processed 0.4-amplitude tone, not the raw 0.8.
+    let before = sample_color_at(&output, "0.2", "crop=2:2:500:324,format=rgb24");
+    let active = sample_color_at(&output, "1.0", "crop=2:2:500:324,format=rgb24");
+    let first = sample_color_at(&output, "1.0", "crop=2:2:1112:324,format=rgb24");
+    let second = sample_color_at(&output, "1.0", "crop=2:2:1112:756,format=rgb24");
+    assert_eq!(active.len(), 12);
     assert!(before[2] > 120 && before[0] < 40, "{before:?}");
-    assert!(original[0] > 150 && original[1] > 150, "{original:?}");
-    assert!(processed[2] > 120 && processed[0] < 40, "{processed:?}");
-    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 3);
+    assert!(active[0] > 150 && active[1] > 150, "{active:?}");
+    assert!(first[2] > 120 && first[0] < 40, "{first:?}");
+    assert!(second[2] > 120 && second[0] < 40, "{second:?}");
+
+    // No enabled filters: the anull PCM follows the original 0.8-amplitude tone.
+    let bypass = dir.path().join("bypass.mp4");
+    encode_video(
+        audio.to_str().unwrap(),
+        base.to_str().unwrap(),
+        bypass.to_str().unwrap(),
+        OutputSettings {
+            fit: ImageFit::Contain,
+            ..cpu_settings()
+        },
+        &[],
+        &[layer],
+        &EncodeJob::default(),
+    )
+    .unwrap();
+    let raw = sample_color_at(&bypass, "1.0", "crop=2:2:1112:324,format=rgb24");
+    assert!(raw[0] > 150 && raw[1] > 150, "{raw:?}");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 4);
+}
+
+#[test]
+#[ignore = "requires FFmpeg"]
+fn frequency_visualizer_draws_32_separated_bars() {
+    let config = visualizer::Visualizer {
+        style: visualizer::Style::Frequency,
+        color: "#ffffff".into(),
+        transparent: true,
+    };
+    let graph = format!("[0:a]{}[v]", config.filter(30, "1.000000"));
+    let pixels = Tool::Ffmpeg
+        .run(&[
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "anoisesrc=r=48000:d=1:seed=42",
+            "-filter_complex_threads",
+            "1",
+            "-filter_complex",
+            &graph,
+            "-map",
+            "[v]",
+            "-frames:v",
+            "1",
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+            "-",
+        ])
+        .unwrap()
+        .stdout;
+    assert_eq!(pixels.len(), 640 * 180 * 3);
+    for bar in 0..32 {
+        let center = (179 * 640 + bar * 20 + 8) * 3;
+        assert!(pixels[center] > 200, "bar {bar} is not visible");
+        for row in 0..180 {
+            for gap in 16..20 {
+                let offset = (row * 640 + bar * 20 + gap) * 3;
+                assert_eq!(&pixels[offset..offset + 3], &[0, 0, 0]);
+            }
+        }
+    }
 }
 
 #[test]
