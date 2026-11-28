@@ -58,7 +58,10 @@ impl OutputSettings {
         if !matches!(self.fps, 24 | 30 | 60) || !matches!(self.crf, 16 | 20 | 24) {
             return Err("非対応の FPS または画質設定です。".into());
         }
-        if !matches!(self.bitrate_kbps, 0 | 500 | 1000 | 2000 | 4000 | 8000 | 12000) {
+        if !matches!(
+            self.bitrate_kbps,
+            0 | 100 | 250 | 500 | 1000 | 2000 | 4000 | 8000 | 12000
+        ) {
             return Err("非対応の映像ビットレートです。".into());
         }
         Ok(())

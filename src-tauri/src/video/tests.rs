@@ -1476,7 +1476,11 @@ fn falls_back_to_cpu_for_unavailable_hardware() {
     } else {
         Encoder::Videotoolbox
     };
-    for (name, requested) in [("fallback", unavailable), ("auto", Encoder::Auto)] {
+    for (name, requested, bitrate_kbps) in [
+        ("fallback", unavailable, 0),
+        ("auto", Encoder::Auto, 0),
+        ("bitrate-fallback", unavailable, 1000),
+    ] {
         let output = dir.path().join(format!("{name}.mp4"));
         let result = encode_video(
             audio.to_str().unwrap(),
@@ -1484,6 +1488,7 @@ fn falls_back_to_cpu_for_unavailable_hardware() {
             output.to_str().unwrap(),
             OutputSettings {
                 encoder: requested,
+                bitrate_kbps,
                 fit: ImageFit::Contain,
                 ..cpu_settings()
             },
@@ -1506,7 +1511,7 @@ fn falls_back_to_cpu_for_unavailable_hardware() {
             result.encoder, result.elapsed_seconds
         );
     }
-    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 4);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 5);
 }
 
 #[test]

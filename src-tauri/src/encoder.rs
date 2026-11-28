@@ -87,9 +87,10 @@ impl Encoder {
             Self::Videotoolbox => vec!["-allow_sw", "0"],
         };
         args.extend(options.into_iter().map(str::to_owned));
+        let pixel_format = if self == Self::Qsv { "nv12" } else { "yuv420p" };
         args.extend([
             "-pix_fmt".into(),
-            if self == Self::Qsv { "nv12" } else { "yuv420p" }.into(),
+            pixel_format.into(),
             "-b:v".into(),
             format!("{kbps}k"),
             "-maxrate".into(),

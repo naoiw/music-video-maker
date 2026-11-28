@@ -9,7 +9,7 @@ export const settingsFields = {
   fit: { kind: "choice", initial: "blurred", options: ["blurred", "contain", "cover"] },
   quality: { kind: "choice", initial: "20", options: ["16", "20", "24"] },
   encoder: { kind: "choice", initial: "auto", options: ["cpu", "auto", "nvenc", "qsv", "amf", "videotoolbox"] },
-  bitrate: { kind: "choice", initial: "0", options: ["0", "500", "1000", "2000", "4000", "8000", "12000"] },
+  bitrate: { kind: "choice", initial: "0", options: ["0", "100", "250", "500", "1000", "2000", "4000", "8000", "12000"] },
   "noise-enabled": { kind: "boolean", initial: false },
   "noise-reduction": { kind: "number", initial: 6, min: 1, max: 30, step: 1 },
   "noise-floor": { kind: "number", initial: -50, min: -80, max: -20, step: 1 },
