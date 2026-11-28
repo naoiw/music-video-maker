@@ -414,13 +414,10 @@ pub(crate) fn encode_video(
                 let path = path
                     .to_str()
                     .ok_or_else(|| "ビジュアライザーの一時パスを処理できません。".to_owned())?;
-                let source = match config.audio_source {
-                    visualizer::AudioSource::Original => audio_path,
-                    visualizer::AudioSource::Processed => input,
-                };
+                // Visualize the very same PCM that will be encoded into the MP4.
                 visualizer::render(
                     config,
-                    source,
+                    input,
                     path,
                     settings,
                     &duration,

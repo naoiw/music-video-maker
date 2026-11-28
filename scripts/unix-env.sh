@@ -86,7 +86,7 @@ check_media() {
         grep -Eq "[[:space:]]${feature}[[:space:]]" <<< "$encoders" || fail "FFmpeg encoder unavailable: $feature. Install a full FFmpeg build."
     done
     filters="$(ffmpeg -hide_banner -filters)"
-    for feature in afftdn equalizer highpass lowpass loudnorm alimiter volume overlay gblur showfreqs showwaves showvolume showspectrum colorkey apad tpad; do
+    for feature in afftdn equalizer highpass lowpass loudnorm alimiter volume overlay gblur showfreqs showwaves showvolume showspectrum drawgrid colorkey apad tpad; do
         grep -Eq "[[:space:]]${feature}[[:space:]]" <<< "$filters" || fail "FFmpeg filter unavailable: $feature."
     done
 }
