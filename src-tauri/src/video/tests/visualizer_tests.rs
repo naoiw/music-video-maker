@@ -255,12 +255,8 @@ fn frequency_heights(source: &str) -> [usize; 32] {
 #[ignore = "requires FFmpeg"]
 fn frequency_amplitude_preserves_contrast_between_levels_and_bands() {
     for rate in [8000, 44100, 48000] {
-        let loud = frequency_heights(&format!(
-            "aevalsrc=0.8*sin(2*PI*440*t):s={rate}:d=1"
-        ));
-        let quiet = frequency_heights(&format!(
-            "aevalsrc=0.08*sin(2*PI*440*t):s={rate}:d=1"
-        ));
+        let loud = frequency_heights(&format!("aevalsrc=0.8*sin(2*PI*440*t):s={rate}:d=1"));
+        let quiet = frequency_heights(&format!("aevalsrc=0.08*sin(2*PI*440*t):s={rate}:d=1"));
         let loud_peak = *loud.iter().max().unwrap();
         let quiet_peak = *quiet.iter().max().unwrap();
         assert!((145..=180).contains(&loud_peak), "rate={rate}: {loud:?}");
@@ -270,10 +266,7 @@ fn frequency_amplitude_preserves_contrast_between_levels_and_bands() {
         let mixed = frequency_heights(&format!(
             "aevalsrc=0.65*sin(2*PI*120*t)+0.10*sin(2*PI*440*t)+0.035*sin(2*PI*2100*t):s={rate}:d=1"
         ));
-        assert!(
-            *mixed.iter().max().unwrap() > 120,
-            "rate={rate}: {mixed:?}"
-        );
+        assert!(*mixed.iter().max().unwrap() > 120, "rate={rate}: {mixed:?}");
         assert!(
             mixed.iter().filter(|&&height| height < 36).count() >= 24,
             "rate={rate}: {mixed:?}"
