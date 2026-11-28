@@ -23,10 +23,7 @@ fn overlay(path: &str, opacity: u32) -> OverlayLayer {
 fn validates_overlay_geometry_and_opacity() {
     let mut layer = overlay("test.png", 50);
     assert!(layer.validate().is_ok());
-    assert_eq!(
-        layer.pixel_rect(cpu_settings()),
-        (480, 270, 960, 540)
-    );
+    assert_eq!(layer.pixel_rect(cpu_settings()), (480, 270, 960, 540));
     layer.width = 7501;
     assert!(layer.validate().is_err());
     layer.width = 0;
