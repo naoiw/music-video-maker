@@ -1557,8 +1557,7 @@ fn encodes_all_visualizer_styles_and_preserves_audio_duration() {
         .save(&base)
         .unwrap();
     let filters: Vec<audio_filters::FilterEntry> =
-        serde_json::from_str(r#"[{"enabled":true,"filter":{"kind":"gain","gainDb":-6}}]"#)
-            .unwrap();
+        serde_json::from_str(r#"[{"enabled":true,"filter":{"kind":"gain","gainDb":-6}}]"#).unwrap();
     for (index, style) in [
         visualizer::Style::Waveform,
         visualizer::Style::Frequency,
@@ -1637,8 +1636,7 @@ fn visualizers_follow_tone_onset_and_selected_audio_source() {
         .save(&base)
         .unwrap();
     let filters: Vec<audio_filters::FilterEntry> =
-        serde_json::from_str(r#"[{"enabled":true,"filter":{"kind":"gain","gainDb":-6}}]"#)
-            .unwrap();
+        serde_json::from_str(r#"[{"enabled":true,"filter":{"kind":"gain","gainDb":-6}}]"#).unwrap();
     let mut original = overlay("", 100);
     original.x = 1000;
     original.y = 2000;

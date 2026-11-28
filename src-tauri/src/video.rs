@@ -372,9 +372,13 @@ pub(crate) fn encode_video(
     // Retain the existing untouched-audio path when no visualizer is requested.
     let prepared = match audio_graph.as_deref() {
         Some(graph) => Some(prepare_audio(audio_path, graph, &audio_info, parent, job)?),
-        None if visualizer_count > 0 => {
-            Some(prepare_audio(audio_path, "anull", &audio_info, parent, job)?)
-        }
+        None if visualizer_count > 0 => Some(prepare_audio(
+            audio_path,
+            "anull",
+            &audio_info,
+            parent,
+            job,
+        )?),
         None => None,
     };
     let expected_duration = prepared

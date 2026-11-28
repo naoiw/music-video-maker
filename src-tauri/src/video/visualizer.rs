@@ -4,7 +4,8 @@ use super::{output::positive_duration, OutputSettings};
 use crate::{
     audio, encode_job,
     encode_job::{EncodeJob, Phase},
-    errors, ffmpeg::Tool,
+    errors,
+    ffmpeg::Tool,
 };
 use serde::Deserialize;
 use std::path::Path;
@@ -142,8 +143,8 @@ pub(super) fn render(
     ])?;
     let actual = positive_duration(String::from_utf8_lossy(&probe.stdout).trim())
         .map_err(|error| errors::tagged("OUTPUT_VERIFY", error))?;
-    let expected = positive_duration(duration)
-        .map_err(|error| errors::tagged("OUTPUT_VERIFY", error))?;
+    let expected =
+        positive_duration(duration).map_err(|error| errors::tagged("OUTPUT_VERIFY", error))?;
     if (actual - expected).abs() > 0.2 {
         return Err(errors::tagged(
             "OUTPUT_VERIFY",
