@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Encoder {
-    #[default]
     Cpu,
+    #[default]
     Auto,
     Nvenc,
     Qsv,
@@ -28,7 +28,10 @@ impl Encoder {
         }
     }
 
-    pub(crate) fn args(self, quality: u32, fps: u32) -> Vec<String> {
+    pub(crate) fn args(self, quality: u32, fps: u32, bitrate_kbps: u32) -> Vec<String> {
+        if bitrate_kbps > 0 {
+            return self.bitrate_args(bitrate_kbps);
+        }
         let mut args = vec!["-c:v".into(), self.codec().into()];
         let quality_text = quality.to_string();
         let mut options = match self {
@@ -72,6 +75,30 @@ impl Encoder {
         }
         args
     }
+
+    // Shared bitrate target, not a promise of identical output byte counts.
+    fn bitrate_args(self, kbps: u32) -> Vec<String> {
+        let mut args = vec!["-c:v".into(), self.codec().into()];
+        let options = match self {
+            Self::Cpu | Self::Auto => vec!["-preset", "medium"],
+            Self::Nvenc => vec!["-preset", "p4", "-rc", "vbr"],
+            Self::Qsv => vec!["-preset", "medium"],
+            Self::Amf => vec!["-quality", "balanced", "-rc", "vbr_peak"],
+            Self::Videotoolbox => vec!["-allow_sw", "0"],
+        };
+        args.extend(options.into_iter().map(str::to_owned));
+        args.extend([
+            "-pix_fmt".into(),
+            if self == Self::Qsv { "nv12" } else { "yuv420p" }.into(),
+            "-b:v".into(),
+            format!("{kbps}k"),
+            "-maxrate".into(),
+            format!("{kbps}k"),
+            "-bufsize".into(),
+            format!("{}k", kbps * 2),
+        ]);
+        args
+    }
 }
 
 fn candidates(os: &str) -> &'static [Encoder] {
@@ -89,6 +116,7 @@ pub(crate) struct ProbeSpec {
     pub(crate) height: u32,
     pub(crate) fps: u32,
     pub(crate) quality: u32,
+    pub(crate) bitrate_kbps: u32,
 }
 
 #[derive(Serialize)]
@@ -130,7 +158,7 @@ pub(crate) fn probe(
             "3",
             "-an",
         ])
-        .args(encoder.args(spec.quality, spec.fps))
+        .args(encoder.args(spec.quality, spec.fps, spec.bitrate_kbps))
         .args(["-f", "null", "-"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -186,6 +214,7 @@ pub(crate) fn detect() -> Vec<EncoderCapability> {
         height: 1080,
         fps: 30,
         quality: 20,
+        bitrate_kbps: 0,
     };
     candidates(std::env::consts::OS)
         .iter()
@@ -333,7 +362,7 @@ mod tests {
             Encoder::Amf,
             Encoder::Videotoolbox,
         ] {
-            let args = encoder.args(20, 60);
+            let args = encoder.args(20, 60, 0);
             assert!(args
                 .windows(2)
                 .any(|pair| pair == ["-c:v", encoder.codec()]));
@@ -343,13 +372,37 @@ mod tests {
             );
         }
         assert!(Encoder::Videotoolbox
-            .args(20, 60)
+            .args(20, 60, 0)
             .windows(2)
             .any(|pair| pair == ["-b:v", "16000k"]));
         assert!(Encoder::Qsv
-            .args(20, 30)
+            .args(20, 30, 0)
             .windows(2)
             .any(|pair| pair == ["-pix_fmt", "nv12"]));
+    }
+
+    #[test]
+    fn defaults_to_auto_and_uses_shared_bitrate_without_quality_options() {
+        assert_eq!(Encoder::default(), Encoder::Auto);
+        for encoder in [
+            Encoder::Cpu,
+            Encoder::Nvenc,
+            Encoder::Qsv,
+            Encoder::Amf,
+            Encoder::Videotoolbox,
+        ] {
+            let args = encoder.args(20, 30, 1000);
+            for expected in [
+                ["-b:v", "1000k"],
+                ["-maxrate", "1000k"],
+                ["-bufsize", "2000k"],
+            ] {
+                assert!(args.windows(2).any(|pair| pair == expected));
+            }
+            for flag in ["-crf", "-cq", "-global_quality", "-qp_i", "-qp_p"] {
+                assert!(!args.iter().any(|arg| arg == flag));
+            }
+        }
     }
 
     #[test]
@@ -403,6 +456,7 @@ mod tests {
             height: 1080,
             fps: 30,
             quality: 20,
+            bitrate_kbps: 0,
         };
         probe(Encoder::Cpu, spec, None).unwrap();
         for capability in detect() {

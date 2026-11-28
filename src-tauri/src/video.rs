@@ -31,6 +31,8 @@ pub(crate) struct OutputSettings {
     fit: ImageFit,
     #[serde(default)]
     encoder: Encoder,
+    #[serde(default, rename = "bitrateKbps")]
+    bitrate_kbps: u32,
 }
 
 impl Default for OutputSettings {
@@ -41,7 +43,8 @@ impl Default for OutputSettings {
             fps: 30,
             crf: 20,
             fit: ImageFit::Blurred,
-            encoder: Encoder::Cpu,
+            encoder: Encoder::Auto,
+            bitrate_kbps: 0,
         }
     }
 }
@@ -54,6 +57,9 @@ impl OutputSettings {
         }
         if !matches!(self.fps, 24 | 30 | 60) || !matches!(self.crf, 16 | 20 | 24) {
             return Err("非対応の FPS または画質設定です。".into());
+        }
+        if !matches!(self.bitrate_kbps, 0 | 500 | 1000 | 2000 | 4000 | 8000 | 12000) {
+            return Err("非対応の映像ビットレートです。".into());
         }
         Ok(())
     }
@@ -453,6 +459,7 @@ pub(crate) fn encode_video(
         height: settings.height,
         fps: settings.fps,
         quality: settings.crf,
+        bitrate_kbps: settings.bitrate_kbps,
     };
     let (selected, reason) = encoder::select(settings.encoder, spec, job)?;
     let progress = if visualizer_count > 0 {

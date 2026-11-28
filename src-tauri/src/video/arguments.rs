@@ -229,7 +229,11 @@ pub(super) fn encoder_args(
             .into_iter()
             .map(str::to_owned),
     );
-    args.extend(settings.encoder.args(settings.crf, settings.fps));
+    args.extend(
+        settings
+            .encoder
+            .args(settings.crf, settings.fps, settings.bitrate_kbps),
+    );
     args.extend(
         [
             "-color_range",
