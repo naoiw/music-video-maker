@@ -50,10 +50,11 @@ impl Visualizer {
             // One column per bar, then nearest-neighbor expansion. Mask the
             // last four pixels of each 20-pixel cell; horizontal lines lie
             // outside the canvas. The compositor keys the black gaps if needed.
-            // Cube-root amplitude leaves room for strong peaks without
-            // lifting quiet bands toward full height as logarithmic scaling does.
+            // Linear amplitude preserves contrast between bands. A fixed
+            // display-only gain makes strong peaks reach the top without
+            // raising quiet bands. The PCM sent to the MP4 is unchanged.
             Style::Frequency => format!(
-                "showfreqs=s=32x180:rate={fps}:mode=bar:fscale=log:ascale=cbrt:win_size=2048:colors=0x{color}|0x{color},scale=640:180:flags=neighbor,drawgrid=x=16:y=-4:w=20:h=184:t=4:c=black:replace=1"
+                "volume=4:precision=float,showfreqs=s=32x180:rate={fps}:mode=bar:fscale=log:ascale=lin:win_size=2048:colors=0x{color}|0x{color},scale=640:180:flags=neighbor,drawgrid=x=16:y=-4:w=20:h=184:t=4:c=black:replace=1"
             ),
             Style::Volume => {
                 // showvolume's color expression packs RGBA with red in the low byte.

@@ -242,27 +242,48 @@ fn frequency_frame(source: &str) -> Vec<u8> {
     pixels
 }
 
+fn frequency_heights(source: &str) -> [usize; 32] {
+    let pixels = frequency_frame(source);
+    std::array::from_fn(|bar| {
+        (0..180)
+            .filter(|row| pixels[(row * 640 + bar * 20 + 8) * 3] > 200)
+            .count()
+    })
+}
+
 #[test]
 #[ignore = "requires FFmpeg"]
-fn frequency_amplitude_leaves_headroom_and_responds_to_level_changes() {
-    let measure = |source: &str| -> usize {
-        let pixels = frequency_frame(source);
-        (0..32)
-            .map(|bar| {
-                (0..180)
-                    .filter(|row| pixels[(row * 640 + bar * 20 + 8) * 3] > 200)
-                    .count()
-            })
-            .sum()
-    };
-    // Same noise seed at levels separated by 20 dB.
+fn frequency_amplitude_preserves_contrast_between_levels_and_bands() {
     for rate in [8000, 44100, 48000] {
-        let loud = measure(&format!("anoisesrc=r={rate}:d=1:seed=42:a=0.8"));
-        let quiet = measure(&format!("anoisesrc=r={rate}:d=1:seed=42:a=0.08"));
-        assert!(loud > 32 * 30 && loud < 32 * 108, "rate={rate}: {loud}");
+        let loud = frequency_heights(&format!(
+            "aevalsrc=0.8*sin(2*PI*440*t):s={rate}:d=1"
+        ));
+        let quiet = frequency_heights(&format!(
+            "aevalsrc=0.08*sin(2*PI*440*t):s={rate}:d=1"
+        ));
+        let loud_peak = *loud.iter().max().unwrap();
+        let quiet_peak = *quiet.iter().max().unwrap();
+        assert!((145..=180).contains(&loud_peak), "rate={rate}: {loud:?}");
+        assert!((10..=30).contains(&quiet_peak), "rate={rate}: {quiet:?}");
+        assert!(loud_peak > quiet_peak * 5);
+
+        let mixed = frequency_heights(&format!(
+            "aevalsrc=0.65*sin(2*PI*120*t)+0.10*sin(2*PI*440*t)+0.035*sin(2*PI*2100*t):s={rate}:d=1"
+        ));
         assert!(
-            quiet > 0 && quiet * 3 < loud * 2,
-            "rate={rate}: {quiet}/{loud}"
+            *mixed.iter().max().unwrap() > 120,
+            "rate={rate}: {mixed:?}"
         );
+        assert!(
+            mixed.iter().filter(|&&height| height < 36).count() >= 24,
+            "rate={rate}: {mixed:?}"
+        );
+        let noise = frequency_heights(&format!("anoisesrc=r={rate}:d=1:seed=42:a=0.8"));
+        assert!(
+            noise.iter().all(|&height| height < 36),
+            "rate={rate}: {noise:?}"
+        );
+        let silence = frequency_heights(&format!("anullsrc=r={rate}:cl=mono:d=1"));
+        assert!(silence.iter().all(|&height| height <= 2));
     }
 }
