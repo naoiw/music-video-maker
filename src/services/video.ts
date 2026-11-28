@@ -4,6 +4,7 @@ import type { FilterChain } from "./audio-filters";
 import type { OverlayLayer } from "./layers";
 
 import type { ActualEncoder, OutputSettings } from "./settings-schema";
+import type { EncoderCapability } from "./encoder";
 export type { OutputSettings } from "./settings-schema";
 
 export interface EncodeProgress {
@@ -23,11 +24,7 @@ export interface VideoInfo {
   elapsedSeconds: number;
 }
 
-export interface EncoderCapability {
-  encoder: Exclude<ActualEncoder, "cpu">;
-  available: boolean;
-  reason: string | null;
-}
+export type { EncoderCapability } from "./encoder";
 
 export function getEncoderCapabilities(): Promise<EncoderCapability[]> {
   return invoke<EncoderCapability[]>("encoder_capabilities");
