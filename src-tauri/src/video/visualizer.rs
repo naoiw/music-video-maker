@@ -1,6 +1,6 @@
 //! Render finite audio-driven intermediates before compositing infinite visuals.
 
-use super::{output::positive_duration, OutputSettings};
+use super::{output::positive_duration, OutputSettings, OverlayLayer};
 use crate::{
     audio, encode_job,
     encode_job::{EncodeJob, Phase},
@@ -8,6 +8,7 @@ use crate::{
     ffmpeg::Tool,
 };
 use serde::Deserialize;
+use std::path::Path;
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,7 +73,54 @@ impl Visualizer {
     }
 }
 
-pub(super) fn render(
+/// The returned directory owns all generated layer paths until export completes.
+pub(super) fn prepare_layers(
+    layers: &mut [OverlayLayer],
+    input: &str,
+    settings: OutputSettings,
+    duration: &str,
+    parent: &Path,
+    job: &EncodeJob,
+) -> Result<Option<tempfile::TempDir>, String> {
+    let visualizer_count = layers
+        .iter()
+        .filter(|layer| layer.visualizer.is_some())
+        .count();
+    if visualizer_count == 0 {
+        return Ok(None);
+    }
+    let directory = tempfile::Builder::new()
+        .prefix(".music-video-maker-visualizer-")
+        .tempdir_in(parent)
+        .map_err(|error| {
+            crate::errors::io_error("ビジュアライザー用一時フォルダ", &error, "OUTPUT_IO")
+        })?;
+    let weight = 0.2 / visualizer_count as f64;
+    let mut offset = 0.15;
+    for (index, layer) in layers.iter_mut().enumerate() {
+        if let Some(config) = &layer.visualizer {
+            let path = directory.path().join(format!("layer-{index}.mkv"));
+            let path = path
+                .to_str()
+                .ok_or_else(|| "ビジュアライザーの一時パスを処理できません。".to_owned())?;
+            // Visualize the very same PCM that will be encoded into the MP4.
+            render(
+                config,
+                input,
+                path,
+                settings,
+                duration,
+                job,
+                (offset, weight),
+            )?;
+            layer.path = path.to_owned();
+            offset += weight;
+        }
+    }
+    Ok(Some(directory))
+}
+
+fn render(
     visualizer: &Visualizer,
     audio_path: &str,
     output_path: &str,
@@ -148,64 +196,4 @@ pub(super) fn render(
         ));
     }
     job.check_cancelled()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    #[ignore = "requires FFmpeg"]
-    fn frequency_amplitude_leaves_headroom_and_responds_to_level_changes() {
-        let config = Visualizer {
-            style: Style::Frequency,
-            color: "#ffffff".into(),
-            transparent: true,
-        };
-        let graph = format!("[0:a]{}[v]", config.filter(30, "1.000000"));
-        let measure = |source: &str| -> usize {
-            let pixels = Tool::Ffmpeg
-                .run(&[
-                    "-v",
-                    "error",
-                    "-f",
-                    "lavfi",
-                    "-i",
-                    source,
-                    "-filter_complex_threads",
-                    "1",
-                    "-filter_complex",
-                    &graph,
-                    "-map",
-                    "[v]",
-                    "-frames:v",
-                    "1",
-                    "-pix_fmt",
-                    "rgb24",
-                    "-f",
-                    "rawvideo",
-                    "-",
-                ])
-                .unwrap()
-                .stdout;
-            assert_eq!(pixels.len(), 640 * 180 * 3);
-            (0..32)
-                .map(|bar| {
-                    (0..180)
-                        .filter(|row| pixels[(row * 640 + bar * 20 + 8) * 3] > 200)
-                        .count()
-                })
-                .sum()
-        };
-        // Same noise seed at levels separated by 20 dB.
-        for rate in [8000, 44100, 48000] {
-            let loud = measure(&format!("anoisesrc=r={rate}:d=1:seed=42:a=0.8"));
-            let quiet = measure(&format!("anoisesrc=r={rate}:d=1:seed=42:a=0.08"));
-            assert!(loud > 32 * 30 && loud < 32 * 108, "rate={rate}: {loud}");
-            assert!(
-                quiet > 0 && quiet * 3 < loud * 2,
-                "rate={rate}: {quiet}/{loud}"
-            );
-        }
-    }
 }

@@ -2,15 +2,17 @@ use crate::{audio, audio_filters, encode_job, encoder, ffmpeg::Tool, visual};
 use encode_job::{EncodeJob, Phase};
 use encoder::{Encoder, ProbeSpec};
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Mutex;
 
 mod arguments;
 mod output;
+mod prepared_audio;
 mod visualizer;
 
 use arguments::{encoder_args, AudioTiming, VisualKind};
-use output::{positive_duration, validate_destination, validate_output};
+use output::{validate_destination, validate_output};
+use prepared_audio::prepare_audio;
 
 static ENCODE_LOCK: Mutex<()> = Mutex::new(());
 
@@ -170,106 +172,6 @@ impl OverlayLayer {
     }
 }
 
-struct PreparedAudio {
-    _directory: tempfile::TempDir,
-    path: PathBuf,
-    duration: f64,
-}
-
-// Finish the whole filter chain before muxing. Some FFmpeg versions handle
-// buffered audio and -shortest differently when both encoders run together.
-fn prepare_audio(
-    audio_path: &str,
-    graph: &str,
-    info: &audio::AudioInfo,
-    parent: &Path,
-    job: &EncodeJob,
-) -> Result<PreparedAudio, String> {
-    let directory = tempfile::Builder::new()
-        .prefix(".music-video-maker-audio-")
-        .tempdir_in(parent)
-        .map_err(|error| {
-            crate::errors::io_error("音声の一時フォルダを作成できません", &error, "OUTPUT_IO")
-        })?;
-    let path = directory.path().join("filtered.wav");
-    let output = path
-        .to_str()
-        .ok_or_else(|| "音声の一時パスを処理できません。".to_owned())?;
-    let rate = info.sample_rate.to_string();
-    let channels = info.channels.to_string();
-    encode_job::run_ffmpeg(
-        &[
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-nostdin",
-            "-nostats",
-            "-progress",
-            "pipe:1",
-            "-xerror",
-            "-y",
-            "-protocol_whitelist",
-            "file",
-            "-format_whitelist",
-            audio::AUDIO_FORMATS,
-            "-i",
-            audio_path,
-            "-map",
-            "0:a:0",
-            "-map_metadata",
-            "-1",
-            "-af",
-            graph,
-            "-ar",
-            &rate,
-            "-ac",
-            &channels,
-            "-c:a",
-            "pcm_f32le",
-            "-f",
-            "wav",
-            "-rf64",
-            "auto",
-            output,
-        ],
-        job,
-        Phase::Filtering,
-        (0.0, 0.15),
-    )?;
-    job.check_cancelled()?;
-    let probe = Tool::Ffprobe.run(&[
-        "-v",
-        "error",
-        "-protocol_whitelist",
-        "file",
-        "-f",
-        "wav",
-        "-show_entries",
-        "format=duration",
-        "-of",
-        "default=noprint_wrappers=1:nokey=1",
-        "-i",
-        output,
-    ])?;
-    let duration = positive_duration(String::from_utf8_lossy(&probe.stdout).trim())
-        .map_err(|error| crate::errors::tagged("OUTPUT_VERIFY", error))?;
-    if (duration - info.duration_seconds).abs() > 0.2 {
-        return Err(crate::errors::tagged(
-            "OUTPUT_VERIFY",
-            format!(
-                "音声加工後の長さが入力と一致しません（入力 {:.3} 秒、加工後 {duration:.3} 秒）。",
-                info.duration_seconds
-            ),
-        ));
-    }
-    job.check_cancelled()?;
-    Ok(PreparedAudio {
-        _directory: directory,
-        path,
-        duration,
-    })
-}
-
 pub(crate) fn encode_video(
     audio_path: &str,
     visual_path: &str,
@@ -407,38 +309,8 @@ pub(crate) fn encode_video(
         None => audio_path,
     };
 
-    let mut visualizer_directory = None;
-    if visualizer_count > 0 {
-        let directory = tempfile::Builder::new()
-            .prefix(".music-video-maker-visualizer-")
-            .tempdir_in(parent)
-            .map_err(|error| {
-                crate::errors::io_error("ビジュアライザー用一時フォルダ", &error, "OUTPUT_IO")
-            })?;
-        let weight = 0.2 / visualizer_count as f64;
-        let mut offset = 0.15;
-        for (index, layer) in layer_copies.iter_mut().enumerate() {
-            if let Some(config) = &layer.visualizer {
-                let path = directory.path().join(format!("layer-{index}.mkv"));
-                let path = path
-                    .to_str()
-                    .ok_or_else(|| "ビジュアライザーの一時パスを処理できません。".to_owned())?;
-                // Visualize the very same PCM that will be encoded into the MP4.
-                visualizer::render(
-                    config,
-                    input,
-                    path,
-                    settings,
-                    &duration,
-                    job,
-                    (offset, weight),
-                )?;
-                layer.path = path.to_owned();
-                offset += weight;
-            }
-        }
-        visualizer_directory = Some(directory);
-    }
+    let visualizer_directory =
+        visualizer::prepare_layers(&mut layer_copies, input, settings, &duration, parent, job)?;
     let prepared_overlays: Vec<_> = layer_copies.iter().zip(kinds).collect();
 
     // Stage on the same filesystem; publish only after successful verification.
