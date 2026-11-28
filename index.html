@@ -30,6 +30,18 @@
         <section class="panel" aria-labelledby="settings-title">
           <h2 id="settings-title">出力設定</h2>
           <fieldset id="output-settings" disabled>
+            <fieldset id="visual-preset-controls" class="preset-controls">
+              <h3>映像プリセット</h3>
+              <label for="visual-preset-select">保存済みプリセット</label>
+              <select id="visual-preset-select" disabled><option value="">プリセットを選択</option></select>
+              <div class="actions"><button type="button" id="visual-preset-load" disabled>適用</button><button type="button" id="visual-preset-delete" disabled>削除</button></div>
+              <label for="visual-preset-name">プリセット名</label>
+              <input id="visual-preset-name" type="text" maxlength="40" placeholder="例：横長・中央65%・ぼかし" disabled />
+              <div class="actions"><button type="button" id="visual-preset-save" disabled>現在の映像設定を保存</button></div>
+              <div class="actions"><button type="button" id="visual-preset-defaults" disabled>映像設定を初期化</button><button type="button" id="visual-preset-clear" disabled>全削除</button></div>
+              <p id="visual-preset-status" class="muted" role="status"></p>
+              <p class="muted">解像度・FPS・配置・前景サイズ・ぼかしを保存します。音声フィルタやエンコーダーは変更しません。</p>
+            </fieldset>
             <div class="fields"><label>出力解像度<select id="resolution"><option value="1920x1080">1920 × 1080 (16:9)</option><option value="1080x1080">1080 × 1080 (1:1)</option><option value="1080x1920">1080 × 1920 (9:16)</option></select></label>
             <label>フレームレート<select id="fps"><option value="24">24 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option></select></label>
             <label>ベース映像素材配置<select id="fit"><option value="contain" selected>中央配置（全体表示）</option><option value="cover">画面いっぱい（切り抜き）</option></select></label></div>

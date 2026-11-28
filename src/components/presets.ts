@@ -1,8 +1,9 @@
 import { reportError } from "./diagnostics";
-import { snapshotFilterSettings } from "./settings";
-import { readSavedPresets, writeSavedPresets } from "../services/settings";
+import { snapshotFilterSettings, snapshotVisualSettings } from "./settings";
+import { readSavedPresets, writeSavedPresets, readSavedVisualPresets, writeSavedVisualPresets } from "../services/settings";
+import { addVisualPreset, defaultVisualSettings, parseVisualPresets, serializeVisualPresets, type VisualPreset, type VisualSettings } from "../services/visual-preset-schema";
 import {
-  addPreset, defaultFilterSettings, parsePresets, removePreset, serializePresets,
+  addPreset, defaultFilterSettings, parsePresets, serializePresets,
   MAX_PRESETS, MAX_NAME_LENGTH, type FilterPreset, type FilterSettings,
 } from "../services/preset-schema";
 
@@ -12,17 +13,29 @@ function element<T extends HTMLElement>(id: string): T {
   return node as T;
 }
 
-export async function initializePresets(applyFilters: (values: FilterSettings) => void): Promise<void> {
-  const root = element<HTMLFieldSetElement>("preset-controls");
-  const name = element<HTMLInputElement>("preset-name");
-  const select = element<HTMLSelectElement>("preset-select");
-  const save = element<HTMLButtonElement>("preset-save");
-  const load = element<HTMLButtonElement>("preset-load");
-  const remove = element<HTMLButtonElement>("preset-delete");
-  const defaults = element<HTMLButtonElement>("preset-defaults");
-  const clear = element<HTMLButtonElement>("preset-clear");
-  const status = element<HTMLElement>("preset-status");
-  let presets: FilterPreset[] = [];
+interface PresetControls<P extends { name: string }> {
+  prefix: string;
+  label: string;
+  read: () => Promise<string | null>;
+  write: (json: string) => Promise<void>;
+  parse: (json: string) => P[] | null;
+  serialize: (presets: readonly P[]) => string;
+  add: (presets: readonly P[], name: string) => P[];
+  apply: (preset: P) => void;
+  reset: () => void;
+}
+
+async function initializePresetControls<P extends { name: string }>(config: PresetControls<P>): Promise<void> {
+  const root = element<HTMLFieldSetElement>(`${config.prefix}-controls`);
+  const name = element<HTMLInputElement>(`${config.prefix}-name`);
+  const select = element<HTMLSelectElement>(`${config.prefix}-select`);
+  const save = element<HTMLButtonElement>(`${config.prefix}-save`);
+  const load = element<HTMLButtonElement>(`${config.prefix}-load`);
+  const remove = element<HTMLButtonElement>(`${config.prefix}-delete`);
+  const defaults = element<HTMLButtonElement>(`${config.prefix}-defaults`);
+  const clear = element<HTMLButtonElement>(`${config.prefix}-clear`);
+  const status = element<HTMLElement>(`${config.prefix}-status`);
+  let presets: P[] = [];
   let busy = true;
   let readable = false;
   let confirmClear = false;
@@ -50,12 +63,12 @@ export async function initializePresets(applyFilters: (values: FilterSettings) =
     updateControls();
   }
 
-  async function commit(next: FilterPreset[], selected: string, message: string): Promise<void> {
+  async function commit(next: P[], selected: string, message: string): Promise<void> {
     busy = true;
     cancelClear();
     status.textContent = "プリセットを保存しています…";
     try {
-      await writeSavedPresets(serializePresets(next));
+      await config.write(config.serialize(next));
       presets = next;
       readable = true;
       status.textContent = message;
@@ -73,9 +86,9 @@ export async function initializePresets(applyFilters: (values: FilterSettings) =
   root.addEventListener("change", event => { event.stopPropagation(); cancelClear(); });
 
   save.addEventListener("click", () => {
-    if (root.disabled || save.disabled) return;
+    if (root.matches(":disabled") || save.disabled) return;
     try {
-      const next = addPreset(presets, name.value, snapshotFilterSettings());
+      const next = config.add(presets, name.value);
       const selected = next[next.length - 1].name;
       void commit(next, selected, `「${selected}」を保存しました。`);
     } catch (error) {
@@ -83,28 +96,28 @@ export async function initializePresets(applyFilters: (values: FilterSettings) =
     }
   });
   load.addEventListener("click", () => {
-    if (root.disabled || load.disabled) return;
+    if (root.matches(":disabled") || load.disabled) return;
     const selected = presets.find(preset => preset.name === select.value);
     if (!selected) return;
     cancelClear();
-    applyFilters(selected.filters);
+    config.apply(selected);
     status.textContent = `「${selected.name}」を適用しました。`;
   });
   remove.addEventListener("click", () => {
-    if (root.disabled || remove.disabled) return;
+    if (root.matches(":disabled") || remove.disabled) return;
     const selected = select.value;
-    void commit(removePreset(presets, selected), "", `「${selected}」を削除しました。`);
+    void commit(presets.filter(preset => preset.name !== selected), "", `「${selected}」を削除しました。`);
   });
   defaults.addEventListener("click", () => {
-    if (root.disabled || defaults.disabled) return;
+    if (root.matches(":disabled") || defaults.disabled) return;
     cancelClear();
-    applyFilters(defaultFilterSettings());
+    config.reset();
     select.value = "";
     updateControls();
-    status.textContent = "音声フィルタを初期化しました。保存済みプリセットは維持します。";
+    status.textContent = `${config.label}を初期化しました。保存済みプリセットは維持します。`;
   });
   clear.addEventListener("click", () => {
-    if (root.disabled || clear.disabled) return;
+    if (root.matches(":disabled") || clear.disabled) return;
     if (!confirmClear) {
       confirmClear = true;
       updateControls();
@@ -116,8 +129,8 @@ export async function initializePresets(applyFilters: (values: FilterSettings) =
 
   updateControls();
   try {
-    const raw = await readSavedPresets();
-    const parsed = raw === null ? [] : parsePresets(raw);
+    const raw = await config.read();
+    const parsed = raw === null ? [] : config.parse(raw);
     if (!parsed) throw new Error("破損または未対応の形式です。");
     presets = parsed;
     readable = true;
@@ -128,4 +141,32 @@ export async function initializePresets(applyFilters: (values: FilterSettings) =
     busy = false;
     render("");
   }
+}
+
+export function initializePresets(applyFilters: (values: FilterSettings) => void): Promise<void> {
+  return initializePresetControls<FilterPreset>({
+    prefix: "preset",
+    label: "音声フィルタ",
+    read: readSavedPresets,
+    write: writeSavedPresets,
+    parse: parsePresets,
+    serialize: serializePresets,
+    add: (presets, name) => addPreset(presets, name, snapshotFilterSettings()),
+    apply: preset => applyFilters(preset.filters),
+    reset: () => applyFilters(defaultFilterSettings()),
+  });
+}
+
+export function initializeVisualPresets(applyVisual: (values: VisualSettings) => void): Promise<void> {
+  return initializePresetControls<VisualPreset>({
+    prefix: "visual-preset",
+    label: "映像設定",
+    read: readSavedVisualPresets,
+    write: writeSavedVisualPresets,
+    parse: parseVisualPresets,
+    serialize: serializeVisualPresets,
+    add: (presets, name) => addVisualPreset(presets, name, snapshotVisualSettings()),
+    apply: preset => applyVisual(preset.visual),
+    reset: () => applyVisual(defaultVisualSettings()),
+  });
 }
