@@ -14,8 +14,12 @@ export function drawVisualizerGuide(canvas: HTMLCanvasElement, config: Visualize
   ctx.strokeStyle = config.color;
   if (config.style === "frequency") {
     const { count, pitch, width } = FREQUENCY_BARS;
+    // Illustrative dominant low-frequency peaks and smaller upper-band peaks.
     for (let i = 0; i < count; i++) {
-      const h = 12 + 120 * Math.exp(-i / 19) * (0.35 + 0.65 * Math.abs(Math.sin(i * 1.7)));
+      const bass = 150 * Math.exp(-Math.pow((i - 3) / 1.35, 2));
+      const mid = 34 * Math.exp(-Math.pow((i - 13) / 2.2, 2));
+      const high = 17 * Math.exp(-Math.pow((i - 24) / 3, 2));
+      const h = 5 + 5 * Math.abs(Math.sin(i * 1.7)) + bass + mid + high;
       ctx.fillRect(i * pitch, 180 - h, width, h);
     }
   } else if (config.style === "waveform") {
