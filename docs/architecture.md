@@ -19,7 +19,7 @@
        ├─ encoder / encode_job / ffmpeg
        └─ settings / errors
 
-フロントエンドは Rust 固有 API の呼び出しをサービス層に集約する。ファイル参照と処理パラメータはサービス層の型で扱う。処理パラメータと UI 状態を分離する。`components/export.ts` は出力ジョブの進捗・中断・保存先を担当し、`components/encoder-controls.ts` はGPU検出と選択欄の状態を管理する。`services/encoder.ts` はラベル、検出結果の表示判定、検出中の出力可否を純粋関数で扱い、IPCは `services/video.ts` に集約する。設定値の許容範囲は `services/settings-schema.ts` を参照する。
+フロントエンドは Rust 固有 API の呼び出しをサービス層に集約する。ファイル参照と処理パラメータはサービス層の型で扱う。処理パラメータと UI 状態を分離する。`components/workspace-tabs.ts` は動画作成・音声調整の2つの作業パネルの表示・ARIA状態・キーボード操作を管理する。既存のDOMと設定・素材を保持し、試聴・出力・解析・設定保存は単一インスタンス。main.tsの切替コールバックで非表示になる試聴を一時停止する。`components/export.ts` は出力ジョブの進捗・中断・保存先を担当し、`components/encoder-controls.ts` はGPU検出と選択欄の状態を管理する。`services/encoder.ts` はラベル、検出結果の表示判定、検出中の出力可否を純粋関数で扱い、IPCは `services/video.ts` に集約する。設定値の許容範囲は `services/settings-schema.ts` を参照する。
 
 ## 安全性
 
