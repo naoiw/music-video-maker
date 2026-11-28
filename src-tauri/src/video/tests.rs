@@ -447,6 +447,7 @@ fn validates_settings_and_generates_fit_filters() {
         fit: ImageFit::Cover,
         encoder: Encoder::Cpu,
         bitrate_kbps: 0,
+        foreground_percent: None,
     };
     assert!(cover.validate().is_ok());
     assert!(cover.filter().contains("crop=1080:1920"));
@@ -505,6 +506,7 @@ fn encodes_custom_output_settings() {
                 fit: ImageFit::Contain,
                 encoder: Encoder::Cpu,
                 bitrate_kbps: 0,
+                foreground_percent: None,
             },
         ),
         (
@@ -517,6 +519,7 @@ fn encodes_custom_output_settings() {
                 fit: ImageFit::Cover,
                 encoder: Encoder::Cpu,
                 bitrate_kbps: 0,
+                foreground_percent: None,
             },
         ),
     ] {
@@ -784,6 +787,7 @@ fn accepts_every_supported_output_settings_combination() {
                         fit,
                         encoder: Encoder::Cpu,
                         bitrate_kbps: 0,
+                        foreground_percent: None,
                     };
                     assert!(settings.validate().is_ok());
                     let args = encoder_args(
@@ -870,6 +874,7 @@ fn encodes_after_invalid_sources_and_verifies_published_file() {
         fit: ImageFit::Cover,
         encoder: Encoder::Cpu,
         bitrate_kbps: 0,
+        foreground_percent: None,
     };
     let filters: Vec<audio_filters::FilterEntry> =
         serde_json::from_str(r#"[{"enabled":true,"filter":{"kind":"gain","gainDb":-6}}]"#).unwrap();
@@ -1533,4 +1538,32 @@ fn bitrate_settings_are_validated_and_passed_to_output() {
     assert!(args.windows(2).any(|pair| pair == ["-b:v", "1000k"]));
     assert!(args.windows(2).any(|pair| pair == ["-b:a", "192k"]));
     assert!(!args.iter().any(|arg| arg == "-crf"));
+}
+
+#[test]
+fn foreground_size_preserves_legacy_fit_and_validates_new_steps() {
+    let defaults = cpu_settings();
+    assert_eq!(defaults.foreground_percent(), 80);
+    let mut settings = OutputSettings {
+        fit: ImageFit::Contain,
+        ..defaults
+    };
+    assert_eq!(settings.foreground_percent(), 100);
+    for percent in (5..=100).step_by(5) {
+        settings.foreground_percent = Some(percent);
+        assert!(settings.validate().is_ok());
+        assert!(settings
+            .filter()
+            .contains(&format!("scale=1920:{}:", 1080 * percent / 100)));
+        assert!(settings.filter().contains("pad=1920:1080"));
+    }
+    settings.foreground_percent = Some(81);
+    assert!(settings.validate().is_err());
+    settings.foreground_percent = Some(65);
+    settings.fit = ImageFit::Blurred;
+    assert!(settings
+        .animated_blurred_filter()
+        .contains("[fg]scale=1920:702:"));
+    settings.fit = ImageFit::Cover;
+    assert!(settings.filter().contains("scale=1920:1080:"));
 }

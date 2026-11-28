@@ -6,6 +6,7 @@ use std::path::Path;
 const FILE_NAME: &str = "settings.json";
 const MAX_BYTES: u64 = 16 * 1024;
 const PRESET_FILE_NAME: &str = "presets.json";
+const VISUAL_PRESET_FILE_NAME: &str = "visual-presets.json";
 const PRESET_MAX_BYTES: u64 = 64 * 1024;
 
 pub fn read(dir: &Path) -> Result<Option<String>, String> {
@@ -14,6 +15,10 @@ pub fn read(dir: &Path) -> Result<Option<String>, String> {
 
 pub fn read_presets(dir: &Path) -> Result<Option<String>, String> {
     read_json(dir, PRESET_FILE_NAME, PRESET_MAX_BYTES)
+}
+
+pub fn read_visual_presets(dir: &Path) -> Result<Option<String>, String> {
+    read_json(dir, VISUAL_PRESET_FILE_NAME, PRESET_MAX_BYTES)
 }
 
 fn read_json(dir: &Path, file_name: &str, max_bytes: u64) -> Result<Option<String>, String> {
@@ -44,6 +49,10 @@ pub fn write(dir: &Path, json: &str) -> Result<(), String> {
 
 pub fn write_presets(dir: &Path, json: &str) -> Result<(), String> {
     write_json(dir, PRESET_FILE_NAME, PRESET_MAX_BYTES, json)
+}
+
+pub fn write_visual_presets(dir: &Path, json: &str) -> Result<(), String> {
+    write_json(dir, VISUAL_PRESET_FILE_NAME, PRESET_MAX_BYTES, json)
 }
 
 fn write_json(dir: &Path, file_name: &str, max_bytes: u64, json: &str) -> Result<(), String> {
@@ -134,5 +143,20 @@ mod tests {
         assert!(read(root.path()).is_err());
         fs::write(&path, [0xff]).unwrap();
         assert!(read(root.path()).is_err());
+    }
+    #[test]
+    fn visual_presets_are_independent_of_audio_presets_and_settings() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        let audio = r#"{"version":1,"presets":[]}"#;
+        let visual = r#"{"version":1,"presets":[{"name":"Square"}]}"#;
+        assert_eq!(read_visual_presets(dir).unwrap(), None);
+        write_presets(dir, audio).unwrap();
+        write_visual_presets(dir, visual).unwrap();
+        assert_eq!(read_visual_presets(dir).unwrap().as_deref(), Some(visual));
+        assert_eq!(read_presets(dir).unwrap().as_deref(), Some(audio));
+        assert_eq!(read(dir).unwrap(), None);
+        assert!(write_visual_presets(dir, "{").is_err());
+        assert_eq!(read_visual_presets(dir).unwrap().as_deref(), Some(visual));
     }
 }

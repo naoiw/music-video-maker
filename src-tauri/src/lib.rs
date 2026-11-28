@@ -115,10 +115,17 @@ async fn load_visual(path: String) -> Result<visual::VisualInfo, String> {
 }
 
 #[tauri::command]
-async fn render_blurred_preview(path: String, width: u32, height: u32) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || visual::blurred_preview(&path, width, height))
-        .await
-        .map_err(|error| error.to_string())?
+async fn render_blurred_preview(
+    path: String,
+    width: u32,
+    height: u32,
+    foreground_percent: u32,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        visual::blurred_preview(&path, width, height, foreground_percent)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -195,6 +202,24 @@ fn write_presets(app: tauri::AppHandle, json: String) -> Result<(), String> {
     settings::write_presets(&dir, &json)
 }
 
+#[tauri::command]
+fn read_visual_presets(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| error.to_string())?;
+    settings::read_visual_presets(&dir)
+}
+
+#[tauri::command]
+fn write_visual_presets(app: tauri::AppHandle, json: String) -> Result<(), String> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| error.to_string())?;
+    settings::write_visual_presets(&dir, &json)
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -214,7 +239,9 @@ pub fn run() {
             read_settings,
             write_settings,
             read_presets,
-            write_presets
+            write_presets,
+            read_visual_presets,
+            write_visual_presets
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Music Video Maker");

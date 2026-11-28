@@ -56,7 +56,7 @@ RustのI/O種別・メディア処理エラーを `[MVM:CODE] 詳細` 形式で�
 
 ## 画像合成（#64）
 
-blurredモードはRust imageクレートで同一素材を背景cover・ガウスぼかし・中央前景に合成する。合成PNGをプレビューIPCで返し、動画生成では保存先と同じファイルシステムに一時PNGを生成してループ入力する。前景・背景を毎フレーム再計算しない。contain/coverのFFmpeg処理は維持する。GIF・動画はこの静止画経路をバイパスし、FFmpegのsplit/crop/scale/gblur/overlayで前景と背景を動的合成する。透過は黒に合成する。GIFプレビューは2枚のアニメーション画像のCSS近似表示（元のループ指定に従い、画素や再生同期は完全一致を保証しない）。
+blurredモードはRust imageクレートで同一素材を背景cover・ガウスぼかし・中央前景に合成する。合成PNGをプレビューIPCで返し、動画生成では保存先と同じファイルシステムに一時PNGを生成してループ入力する。前景・背景を毎フレーム再計算しない。前景サイズの検証と既定値をRustで共有し、静止画合成・動的ぼかし・黒背景contain・プレビューへ伝達する。coverは前景サイズを無視する。GIF・動画はこの静止画経路をバイパスし、FFmpegのsplit/crop/scale/gblur/overlayで前景と背景を動的合成する。透過は黒に合成する。GIFプレビューは2枚のアニメーション画像のCSS近似表示（元のループ指定に従い、画素や再生同期は完全一致を保証しない）。
 
 ## 追加レイヤーの合成（#30）
 
@@ -100,3 +100,7 @@ Tauri analyze_audioは選択音声を再検証し、共通のaudio_filters::comp
 OverlayLayerは従来のpathかvisualizer設定のどちらかを持つ（pathとの同時指定を拒否）。Rustで色#RRGGBBを厳密検証し、固定enumでFFmpeg引数を構築する。音声を同時に映像化しつつ無限映像入力を合成すると終端のスケジューリングが不安定になるため、ビジュアライザーは事前に有限長FFV1/MKVへレンダリングする。FFmpeg showfreqs/showwaves/showvolume/showspectrum、640x180前後または640x256、音声PTSをサンプル数から生成し、末尾の短い解析窓をapad/tpadで補い、実測PCM尺でtrim/-t。フィルタなしでもビジュアライザー利用時はanullで中間PCMを用意する。全ビジュアライザーは出力用PCMを利用する。周波数バーは対数周波数軸・立方根振幅軸（ascale=cbrt）の32列のshowfreqsを最近傍補間で640px幅に拡大し、drawgridで各20pxセルの末尾4pxを黒にする。
 
 一時MKVはループせず、rgba変換・黒色キー（選択時）・矩形スケール・alpha・重ね順の後に合成する。有限映像のEOFでは下層を通過させる。音声は出力用PCMだけをmapし、実測尺で-tを指定する。最終出力とGPU再試行で同じ一時映像を再利用、RAIIで削除。フィルタ準備15%、ビジュアライザー生成20%、最終エンコード65%の進捗割り当て。音声解析のFFTとは別モジュール。UIはCanvasによる静止配置ガイドで音源の動作を模倣しない。
+
+## 映像プリセット
+
+settings-schema.tsのvisualPresetIdsを映像設定の保存対象とする。旧v1は元の配置を維持して移行し、IPCへforegroundPercentと有効なfitを渡す。visual-preset-schema.tsが設定値・プリセットを検証し、components/presets.tsは音声と映像で共通の操作コントローラーを使用する。映像設定だけの適用は音声キャッシュを無効化せず、出力・映像プレビューの更新と共通設定保存を行う。Rustは既存の固定パス・64KiB制限・原子的置換を使ってvisual-presets.jsonを独立管理する。

@@ -31,6 +31,8 @@ pub(crate) struct OutputSettings {
     fps: u32,
     crf: u32,
     fit: ImageFit,
+    #[serde(default, rename = "foregroundPercent")]
+    foreground_percent: Option<u32>,
     #[serde(default)]
     encoder: Encoder,
     #[serde(default, rename = "bitrateKbps")]
@@ -45,6 +47,7 @@ impl Default for OutputSettings {
             fps: 30,
             crf: 20,
             fit: ImageFit::Blurred,
+            foreground_percent: None,
             encoder: Encoder::Auto,
             bitrate_kbps: 0,
         }
@@ -66,7 +69,19 @@ impl OutputSettings {
         ) {
             return Err("非対応の映像ビットレートです。".into());
         }
+        if !visual::valid_foreground_percent(self.foreground_percent()) {
+            return Err("前景サイズは5～100%の5%刻みで指定してください。".into());
+        }
         Ok(())
+    }
+
+    fn foreground_percent(self) -> u32 {
+        self.foreground_percent
+            .unwrap_or(if matches!(self.fit, ImageFit::Blurred) {
+                80
+            } else {
+                100
+            })
     }
 
     // GIFs retain their timing and frames, so compose both layers in FFmpeg.
@@ -74,7 +89,7 @@ impl OutputSettings {
     fn animated_blurred_filter(self) -> String {
         let (width, height) = (self.width, self.height);
         let (small_width, small_height) = (width / 4, height / 4);
-        let max_height = height * 4 / 5;
+        let max_height = height * self.foreground_percent() / 100;
         let sigma = f64::from(width.min(height)) * 0.02 / 4.0;
         format!(
             "format=gbrap,premultiply=inplace=1,format=rgb24,split=2[bg][fg];\
@@ -98,8 +113,13 @@ impl OutputSettings {
                 format!("crop={width}:{height}:(iw-ow)/2:(ih-oh)/2"),
             ),
         };
+        let target_height = if matches!(self.fit, ImageFit::Contain) {
+            height * self.foreground_percent() / 100
+        } else {
+            height
+        };
         format!(
-            "scale={width}:{height}:force_original_aspect_ratio={mode}:force_divisible_by=2:out_range=tv,{placement},setsar=1"
+            "scale={width}:{target_height}:force_original_aspect_ratio={mode}:force_divisible_by=2:out_range=tv,{placement},setsar=1"
         )
     }
 }
@@ -246,7 +266,12 @@ pub(crate) fn encode_video(
     // Static sources use the same precomposed PNG as their preview. Animated
     // sources bypass this step so both layers can retain every source frame.
     let composed = if matches!(settings.fit, ImageFit::Blurred) && !source.is_animated() {
-        let canvas = visual::blurred_image(&image, settings.width, settings.height)?;
+        let canvas = visual::blurred_image(
+            &image,
+            settings.width,
+            settings.height,
+            settings.foreground_percent(),
+        )?;
         let directory = tempfile::Builder::new()
             .prefix(".music-video-maker-image-")
             .tempdir_in(parent)

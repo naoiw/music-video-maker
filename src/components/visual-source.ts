@@ -7,7 +7,7 @@ let selectedVisual: VisualSource | null = null;
 let originalImage: HTMLImageElement | null = null;
 let sourceRevision = 0;
 let requestedKey = "";
-let pending: { key: string; path: string; width: number; height: number } | null = null;
+let pending: { key: string; path: string; width: number; height: number; foregroundPercent: number } | null = null;
 let rendering = false;
 
 async function drainPreview(preview: HTMLElement): Promise<void> {
@@ -18,7 +18,7 @@ async function drainPreview(preview: HTMLElement): Promise<void> {
       const request = pending;
       pending = null;
       try {
-        const url = await renderBlurredPreview(request.path, request.width, request.height);
+        const url = await renderBlurredPreview(request.path, request.width, request.height, request.foregroundPercent);
         if (requestedKey !== request.key) continue;
         const image = new Image();
         image.alt = "合成プレビュー";
@@ -46,7 +46,7 @@ function animatedBlurredPreview(image: HTMLImageElement, source: VisualSource, s
   const foreground = new Image();
   foreground.alt = source.name;
   foreground.className = "gif-blurred-foreground";
-  const scale = Math.min(settings.width / source.width, settings.height * .8 / source.height);
+  const scale = Math.min(settings.width / source.width, settings.height * settings.foregroundPercent / 100 / source.height);
   foreground.style.width = `${source.width * scale / settings.width * 100}%`;
   foreground.style.height = `${source.height * scale / settings.height * 100}%`;
   foreground.src = image.src;
@@ -58,7 +58,7 @@ function animatedBlurredPreview(image: HTMLImageElement, source: VisualSource, s
 export function refreshVisualPreview(settings: OutputSettings): void {
   const preview = document.getElementById("visual-preview-base");
   if (!preview || !selectedVisual || !originalImage) return;
-  const key = `${sourceRevision}:${settings.width}x${settings.height}:${settings.fit}`;
+  const key = `${sourceRevision}:${settings.width}x${settings.height}:${settings.fit}:${settings.foregroundPercent}`;
   if (key === requestedKey) return;
   requestedKey = key;
   if (settings.fit !== "blurred") {
@@ -72,7 +72,7 @@ export function refreshVisualPreview(settings: OutputSettings): void {
     return;
   }
   preview.textContent = "合成プレビューを生成しています…";
-  pending = { key, path: selectedVisual.path, width: settings.width, height: settings.height };
+  pending = { key, path: selectedVisual.path, width: settings.width, height: settings.height, foregroundPercent: settings.foregroundPercent };
   void drainPreview(preview);
 }
 

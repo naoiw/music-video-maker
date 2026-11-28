@@ -11,7 +11,7 @@ test("defaults round-trip; disabled filter values and manual limiter state persi
   assert.equal(defaultSettings()["lowpass-hz"], 12000);
   assert.equal(defaultSettings()["gain-enabled"], false);
   assert.equal(defaultSettings().fps, "30");
-  assert.equal(settingsIds.length, 24);
+  assert.equal(settingsIds.length, 26);
   assert.equal(defaultSettings().encoder, "auto");
   assert.ok(settingsIds.filter(id => id.endsWith("-enabled")).every(id => defaultSettings()[id] === false));
 });
@@ -66,13 +66,24 @@ test("write failure is reported and the next edit retries", async () => {
   assert.equal(states.at(-1), "saved");
 });
 
-test("blurred layout is the default while existing saved contain and cover choices are retained", () => {
-  assert.equal(defaultSettings().fit, "blurred");
-  for (const fit of ["blurred", "contain", "cover"]) {
-    const values = { ...defaultSettings(), fit };
-    assert.equal(parseSettings(serializeSettings(values)).fit, fit);
+test("visual settings migrate legacy layout without changing its appearance", () => {
+  const defaults = defaultSettings();
+  assert.equal(defaults.fit, "contain");
+  assert.equal(defaults["foreground-percent"], 80);
+  assert.equal(defaults["blur-background"], true);
+  for (const [fit, percent, blur] of [["blurred", 80, true], ["contain", 100, false], ["cover", 100, false]]) {
+    const values = { ...defaults, fit };
+    delete values["foreground-percent"];
+    delete values["blur-background"];
+    const actual = parseSettings(JSON.stringify({ version: 1, values }));
+    assert.equal(actual.fit, fit === "blurred" ? "contain" : fit);
+    assert.equal(actual["foreground-percent"], percent);
+    assert.equal(actual["blur-background"], blur);
   }
-  assert.equal(validateSettings({ ...defaultSettings(), fit: "unknown" }), null);
+  for (const percent of [0, 7, 81, 105]) {
+    assert.equal(validateSettings({ ...defaults, "foreground-percent": percent }), null);
+  }
+  assert.equal(validateSettings({ ...defaults, fit: "unknown" }), null);
 });
 
 test("legacy settings migrate missing encoder and bitrate; explicit CPU is preserved", () => {

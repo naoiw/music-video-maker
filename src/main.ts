@@ -5,7 +5,7 @@ import { initializeAudioSource } from "./components/audio-source";
 import { initializeAudioFilters } from "./components/audio-filters";
 import { initializeAudioPreview } from "./components/audio-preview";
 import { initializeAudioAnalysis } from "./components/audio-analysis";
-import { initializePresets } from "./components/presets";
+import { initializePresets, initializeVisualPresets } from "./components/presets";
 import { initializeSettingsPersistence, restoreSettings } from "./components/settings";
 import { initializeSourceDrop } from "./components/source-drop";
 import { initializeExport } from "./components/export";
@@ -55,8 +55,8 @@ async function initialize(): Promise<void> {
       if (audioStatus) audioStatus.textContent = "FFprobeが必要です。実行環境を確認してください。";
     }
     refreshExport = initializeExport(available, refreshPreview, layerEditor, analysis.isBusy);
-    const applyFilterSettings = initializeSettingsPersistence(savedSettings, refreshFilters);
-    await initializePresets(applyFilterSettings);
+    const { applyFilters, applyVisual } = initializeSettingsPersistence(savedSettings, refreshFilters, refreshExport);
+    await Promise.all([initializePresets(applyFilters), initializeVisualPresets(applyVisual)]);
     // Failure to register native drag/drop must not disable the existing dialogs.
     await initializeSourceDrop(loadAudio, loadVisual, layerEditor.load).catch(error => {
       const dropStatus = document.querySelector<HTMLElement>("#source-drop-status");
