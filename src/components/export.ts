@@ -28,10 +28,13 @@ export function initializeExport(
   const resolution = document.querySelector<HTMLSelectElement>("#resolution");
   const fps = document.querySelector<HTMLSelectElement>("#fps");
   const fit = document.querySelector<HTMLSelectElement>("#fit");
+  const foreground = document.querySelector<HTMLInputElement>("#foreground-percent");
+  const blur = document.querySelector<HTMLInputElement>("#blur-background");
+  const foregroundLabel = document.querySelector<HTMLOutputElement>("#foreground-percent-value");
   const preview = document.querySelector<HTMLElement>("#visual-preview");
   const filterPanel = document.querySelector<HTMLElement>("#filter-title")?.parentElement;
   const filterSummary = document.querySelector<HTMLElement>("#export-filter-summary");
-  if (!filterPanel || !filterSummary || !fieldset || !resolution || !fps || !fit || !preview ||
+  if (!filterPanel || !filterSummary || !fieldset || !resolution || !fps || !fit || !foreground || !blur || !foregroundLabel || !preview ||
       !audioButton || !visualButton || !resetSettingsButton || !outputButton || !startButton ||
       !outputName || !status || !progress || !cancelButton) {
     throw new Error("Missing export elements");
@@ -58,6 +61,8 @@ export function initializeExport(
   function refresh(): void {
     const settings = readSettings();
     fieldset!.disabled = !available || encoding;
+    foreground!.disabled = blur!.disabled = fit!.value === "cover";
+    foregroundLabel!.value = `${foreground!.value}%`;
     encoderControls.refresh(settings?.bitrateKbps ?? 0);
     layerEditor.refresh(settings, encoding);
     resetSettingsButton!.disabled = encoding;
@@ -70,6 +75,7 @@ export function initializeExport(
     if (settings) {
       preview!.dataset.resolution = resolution!.value;
       preview!.dataset.fit = settings.fit;
+      preview!.style.setProperty("--foreground-size", `${settings.foregroundPercent}%`);
       refreshVisualPreview(settings);
     }
     const audio = getSelectedAudio();
@@ -92,6 +98,7 @@ export function initializeExport(
   }
 
   fieldset.addEventListener("change", refresh);
+  foreground.addEventListener("input", refresh);
   filterPanel.addEventListener("input", refresh);
   filterPanel.addEventListener("change", refresh);
   filterPanel.addEventListener("click", event => {

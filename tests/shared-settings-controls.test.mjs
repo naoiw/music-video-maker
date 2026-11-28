@@ -6,7 +6,7 @@ import { readSettingControls, applySettingControls } from "../src/services/setti
 test("validates all desktop output combinations and rejects unsupported options",()=>{
   for(const resolution of settingsFields.resolution.options)for(const fps of settingsFields.fps.options)for(const fit of settingsFields.fit.options)for(const quality of settingsFields.quality.options)for(const encoder of settingsFields.encoder.options)for(const bitrate of settingsFields.bitrate.options){
     const [width,height]=resolution.split("x").map(Number);
-    assert.deepEqual(parseOutputSettings({resolution,fps,fit,quality,encoder,bitrate}),{width,height,fps:Number(fps),fit,crf:Number(quality),encoder,bitrateKbps:Number(bitrate)});
+    assert.deepEqual(parseOutputSettings({resolution,fps,fit,quality,encoder,bitrate,"foreground-percent":65,"blur-background":true}),{width,height,fps:Number(fps),fit:fit==="contain"?"blurred":fit,foregroundPercent:65,crf:Number(quality),encoder,bitrateKbps:Number(bitrate)});
   }
   assert.equal(defaultSettings().resolution,"1920x1080");
   for(const patch of [{fps:30},{fps:"030"},{fit:"other"},{quality:"NaN"},{encoder:"bad"},{bitrate:"123"},{resolution:"4k"},{resolution:"1280x720"}])

@@ -6,7 +6,9 @@ type Field =
 export const settingsFields = {
   resolution: { kind: "choice", initial: "1920x1080", options: ["1920x1080", "1080x1080", "1080x1920"] },
   fps: { kind: "choice", initial: "30", options: ["24", "30", "60"] },
-  fit: { kind: "choice", initial: "blurred", options: ["blurred", "contain", "cover"] },
+  fit: { kind: "choice", initial: "contain", options: ["contain", "cover"] },
+  "foreground-percent": { kind: "number", initial: 80, min: 5, max: 100, step: 5 },
+  "blur-background": { kind: "boolean", initial: true },
   quality: { kind: "choice", initial: "20", options: ["16", "20", "24"] },
   encoder: { kind: "choice", initial: "auto", options: ["cpu", "auto", "nvenc", "qsv", "amf", "videotoolbox"] },
   bitrate: { kind: "choice", initial: "0", options: ["0", "100", "250", "500", "1000", "2000", "4000", "8000", "12000"] },
@@ -35,9 +37,10 @@ export type SettingValue = string | boolean | number;
 export type SettingsValues = Record<SettingId, SettingValue>;
 export const settingsIds = Object.keys(settingsFields) as SettingId[];
 export const SETTINGS_VERSION = 1;
-export const outputIds = ["resolution", "fps", "fit", "quality", "encoder", "bitrate"] as const;
+export const outputIds = ["resolution", "fps", "fit", "foreground-percent", "blur-background", "quality", "encoder", "bitrate"] as const;
 export type OutputId = (typeof outputIds)[number];
-export type Fit = (typeof settingsFields.fit.options)[number];
+export type Fit = (typeof settingsFields.fit.options)[number] | "blurred";
+export const visualPresetIds = ["resolution", "fps", "fit", "foreground-percent", "blur-background"] as const;
 export type Encoder = (typeof settingsFields.encoder.options)[number];
 export type ActualEncoder = Exclude<Encoder, "auto">;
 export interface OutputSettings {
@@ -46,6 +49,7 @@ export interface OutputSettings {
   fps: number;
   crf: number;
   fit: Fit;
+  foregroundPercent: number;
   encoder: Encoder;
   bitrateKbps: number;
 }
@@ -75,7 +79,7 @@ function validValue(field: Field, value: unknown): value is SettingValue {
 export function parseOutputSettings(value: unknown): OutputSettings | null {
   if (!isRecord(value) || !outputIds.every(id => Object.hasOwn(value,id) && validValue(settingsFields[id], value[id]))) return null;
   const [width,height] = (value.resolution as string).split("x").map(Number);
-  return { width, height, fps:Number(value.fps), crf:Number(value.quality), fit:value.fit as Fit, encoder:value.encoder as Encoder, bitrateKbps:Number(value.bitrate) };
+  return { width, height, fps:Number(value.fps), crf:Number(value.quality), fit: value.fit === "contain" && value["blur-background"] === true ? "blurred" : value.fit as Fit, foregroundPercent: Number(value["foreground-percent"]), encoder:value.encoder as Encoder, bitrateKbps:Number(value.bitrate) };
 }
 
 /** Validate static UI bounds. Sample-rate-dependent limits are checked at use time. */
@@ -99,7 +103,10 @@ export function parseSettings(raw: string): SettingsValues | null {
     return validateSettings({
       encoder: settingsFields.encoder.initial,
       bitrate: settingsFields.bitrate.initial,
+      "foreground-percent": parsed.values.fit === "blurred" ? 80 : 100,
+      "blur-background": parsed.values.fit === "blurred",
       ...parsed.values,
+      fit: parsed.values.fit === "blurred" ? "contain" : parsed.values.fit,
     });
   } catch {
     return null;

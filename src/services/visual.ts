@@ -43,7 +43,7 @@ export async function loadVisual(path: string): Promise<VisualSelection> {
   };
 }
 
-export async function renderBlurredPreview(path: string, width: number, height: number): Promise<string> {
-  const base64 = await invoke<string>("render_blurred_preview", { path, width, height });
+export async function renderBlurredPreview(path: string, width: number, height: number, foregroundPercent: number): Promise<string> {
+  const base64 = await invoke<string>("render_blurred_preview", { path, width, height, foregroundPercent });
   return `data:image/png;base64,${base64}`;
 }
