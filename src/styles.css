@@ -19,7 +19,13 @@ body { margin: 0; }
 h1 { font-size: 24px; margin: 4px 0 0; }
 .status { color: var(--muted); font-size: 12px; text-align: right; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 16px; }
+.workspace-tabs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--border); }
+.workspace-tabs [role=tab] { flex: 0 1 auto; border-color: transparent; background: transparent; border-radius: 6px 6px 0 0; border-bottom: 3px solid transparent; color: var(--muted); }
+.workspace-tabs [aria-selected=true] { background: var(--panel); color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.workspace-drop-status { grid-column: 1 / -1; }
+.workspace-drop-status:empty { display: none; }
 .column { min-width: 0; display: grid; gap: 16px; }
+.column[hidden] { display: none; }
 .panel { padding: 18px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border); }
 h2 { font-size: 16px; margin: 0 0 16px; }
 h3 { font-size: 13px; margin: 0; }

@@ -8,11 +8,16 @@
 <body>
   <header class="header"><div><span class="eyebrow">MUSIC VIDEO MAKER</span><h1>楽曲動画の作成</h1></div><span id="runtime-status" class="status" role="status">接続確認中</span></header>
   <main class="workspace">
-    <div class="column">
+    <div id="workspace-tabs" class="workspace-tabs" role="tablist" aria-label="作業画面">
+      <button type="button" role="tab" id="tab-video" aria-controls="page-video" aria-selected="true" tabindex="0">動画作成</button>
+      <button type="button" role="tab" id="tab-filters" aria-controls="page-filters" aria-selected="false" tabindex="-1">音声フィルタ</button>
+      <button type="button" role="tab" id="tab-analysis" aria-controls="page-analysis" aria-selected="false" tabindex="-1">音声解析</button>
+    </div>
+    <p id="source-drop-status" class="muted workspace-drop-status" role="status"></p>
+    <div class="column" id="page-video" role="tabpanel" aria-labelledby="tab-video">
       <section class="panel" aria-labelledby="source-title">
         <h2 id="source-title">素材</h2>
         <p id="source-drop-hint" class="muted" hidden>素材を使用したいエリアに1ファイルずつドラッグ＆ドロップ</p>
-        <p id="source-drop-status" class="muted" role="status"></p>
         <div class="source" data-drop-target="audio"><div><h3>音声素材</h3><p id="audio-name">MP3 / WAV / FLAC / AAC / M4A / MP4 / WebM / MOV / MKV · 未選択</p><p id="audio-details"></p><p id="audio-status" role="status"></p></div><button type="button" id="select-audio" disabled>選択</button></div>
         <div class="source" data-drop-target="visual"><div><h3>ベース映像素材</h3><p id="visual-name">PNG / JPEG / GIF / WebP / MP4 / WebM / MOV / MKV · 未選択</p><p id="visual-details"></p><p id="visual-status" role="status"></p></div><button type="button" id="select-visual" disabled>選択</button></div>
         <fieldset id="overlay-editor" disabled>
@@ -39,8 +44,11 @@
         <div class="actions"><button type="button" id="settings-reset" disabled>出力・フィルタ設定を初期化</button></div>
         <p id="settings-status" class="muted" role="status"></p>
       </section>
+    </div>
+    <div class="column" id="page-filters" role="tabpanel" aria-labelledby="tab-filters" hidden>
       <section class="panel" aria-labelledby="filter-title">
         <h2 id="filter-title">音声フィルタ</h2>
+        <p class="muted">任意の音質調整です。音声素材は「動画作成」タブで選択します。</p>
         <fieldset id="preset-controls" disabled class="preset-controls">
           <h3>フィルタプリセット</h3>
           <label for="preset-select">保存済みプリセット</label>
@@ -106,22 +114,10 @@
         <p class="muted">有効なフィルタは加工音の試聴とMP4生成の両方に反映します。</p>
       </section>
     </div>
-    <div class="column">
-      <section class="panel" aria-labelledby="preview-title">
-        <h2 id="preview-title">プレビュー</h2>
-        <div id="visual-preview" class="preview"><div id="visual-preview-base" class="preview-base"><span>映像素材が選択されていません</span></div><div id="overlay-preview" class="overlay-preview"></div></div>
-        <div class="audio-preview">
-          <h3>音声の試聴・比較</h3>
-          <label for="preview-start">試聴区間（最大30秒） <output id="preview-range" for="preview-start">未選択</output></label>
-          <input id="preview-start" type="range" min="0" max="0" step="1" value="0" disabled />
-          <div class="preview-controls"><button disabled type="button" id="preview-original" aria-pressed="false">原音</button><button disabled type="button" id="preview-processed" aria-pressed="false">加工音</button></div>
-          <audio id="audio-preview" controls preload="metadata" aria-label="音声プレビュー"></audio>
-          <p id="audio-preview-status" class="muted" role="status">音声素材を選択してください。</p>
-        </div>
-      </section>
+    <div class="column" id="page-analysis" role="tabpanel" aria-labelledby="tab-analysis" hidden>
       <section class="panel" aria-labelledby="analysis-title">
         <h2 id="analysis-title">音声解析</h2>
-        <p class="muted">原音と現在のフィルタ処理後の音声を比較します（全曲・60分以下）。動画には描画されません。</p>
+        <p class="muted">「動画作成」タブで選んだ音声の原音と加工音を比較します（全曲・60分以下）。動画には描画されません。</p>
         <div class="actions"><button type="button" id="analyze-audio" disabled>全曲を解析</button></div>
         <p id="analysis-status" class="muted" role="status">音声素材を選択してください。</p>
         <div id="analysis-result" hidden>
@@ -133,6 +129,20 @@
           <canvas id="analysis-spectrum" class="analysis-chart" aria-label="原音と加工音の全曲平均FFTパワースペクトラム（20Hzからナイキスト周波数）" role="img"></canvas>
           <p id="analysis-details" class="muted"></p>
           <p class="muted">FFTはHann窓・全曲平均。ステレオはチャンネル別に解析したパワーを平均します。AAC圧縮前のPCMの値です。</p>
+        </div>
+      </section>
+    </div>
+    <div class="column">
+      <section class="panel" aria-labelledby="preview-title">
+        <h2 id="preview-title">プレビュー</h2>
+        <div id="visual-preview" class="preview"><div id="visual-preview-base" class="preview-base"><span>映像素材が選択されていません</span></div><div id="overlay-preview" class="overlay-preview"></div></div>
+        <div class="audio-preview">
+          <h3>音声の試聴・比較</h3>
+          <label for="preview-start">試聴区間（最大30秒） <output id="preview-range" for="preview-start">未選択</output></label>
+          <input id="preview-start" type="range" min="0" max="0" step="1" value="0" disabled />
+          <div class="preview-controls"><button disabled type="button" id="preview-original" aria-pressed="false">原音</button><button disabled type="button" id="preview-processed" aria-pressed="false">加工音</button></div>
+          <audio id="audio-preview" controls preload="metadata" aria-label="音声プレビュー"></audio>
+          <p id="audio-preview-status" class="muted" role="status">音声素材を選択してください。</p>
         </div>
       </section>
       <section class="panel" aria-labelledby="export-title">
