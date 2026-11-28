@@ -11,8 +11,8 @@ test("defaults round-trip; disabled filter values and manual limiter state persi
   assert.equal(defaultSettings()["lowpass-hz"], 12000);
   assert.equal(defaultSettings()["gain-enabled"], false);
   assert.equal(defaultSettings().fps, "30");
-  assert.equal(settingsIds.length, 23);
-  assert.equal(defaultSettings().encoder, "cpu");
+  assert.equal(settingsIds.length, 24);
+  assert.equal(defaultSettings().encoder, "auto");
   assert.ok(settingsIds.filter(id => id.endsWith("-enabled")).every(id => defaultSettings()[id] === false));
 });
 
@@ -75,10 +75,12 @@ test("blurred layout is the default while existing saved contain and cover choic
   assert.equal(validateSettings({ ...defaultSettings(), fit: "unknown" }), null);
 });
 
-test("legacy settings migrate only the missing encoder; unknown encoders are rejected", () => {
+test("legacy settings migrate missing encoder and bitrate; explicit CPU is preserved", () => {
   const values = { ...defaultSettings(), fps: "60", "volume-gain": -6 };
   delete values.encoder;
-  assert.deepEqual(parseSettings(JSON.stringify({ version: 1, values })), { ...values, encoder: "cpu" });
+  delete values.bitrate;
+  assert.deepEqual(parseSettings(JSON.stringify({ version: 1, values })), { ...values, encoder: "auto", bitrate: "0" });
+  assert.deepEqual(parseSettings(JSON.stringify({ version: 1, values: { ...values, encoder: "cpu" } })), { ...values, encoder: "cpu", bitrate: "0" });
   for (const encoder of ["cpu", "auto", "nvenc", "qsv", "amf", "videotoolbox"]) {
     const current = { ...defaultSettings(), encoder };
     assert.deepEqual(parseSettings(serializeSettings(current)), current);

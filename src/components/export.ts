@@ -1,6 +1,6 @@
 import { reportError } from "./diagnostics";
 import { parseOutputSettings, outputIds, type Encoder } from "../services/settings-schema";
-import { encoderLabels, qualityLabel } from "../services/encoder";
+import { bitrateLabel, encoderLabels, qualityLabel } from "../services/encoder";
 import { readSettingControls } from "../services/settings-controls";
 import { getSelectedAudio } from "./audio-source";
 import { getFilterChain } from "./audio-filters";
@@ -110,6 +110,7 @@ export function initializeExport(
   function refresh(): void {
     const settings = readSettings();
     fieldset!.disabled = !available || encoding;
+    quality!.disabled = (settings?.bitrateKbps ?? 0) > 0;
     refreshEncoderChoices();
     layerEditor.refresh(settings, encoding);
     resetSettingsButton!.disabled = encoding;
@@ -140,7 +141,7 @@ export function initializeExport(
       !layerEditor.ready() ? "追加レイヤーの読み込み・設定を確認してください。" :
       !validFilterInputs() ? "音声フィルタの設定値を確認してください。" :
       detecting && settings.encoder !== "cpu" ? "GPU の検出結果を確認しています…" :
-      `${settings.width} × ${settings.height} / ${settings.fps} fps / ${qualityLabel(settings.encoder, settings.crf)} / ${encoderLabels[settings.encoder]} で生成できます。`;
+      `${settings.width} × ${settings.height} / ${settings.fps} fps / ${bitrateLabel(settings.encoder, settings.crf, settings.bitrateKbps)} / ${encoderLabels[settings.encoder]} で生成できます。`;
   }
 
   fieldset.addEventListener("change", refresh);
