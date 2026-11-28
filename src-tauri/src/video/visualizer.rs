@@ -49,8 +49,10 @@ impl Visualizer {
             // One column per bar, then nearest-neighbor expansion. Mask the
             // last four pixels of each 20-pixel cell; horizontal lines lie
             // outside the canvas. The compositor keys the black gaps if needed.
+            // Cube-root amplitude leaves room for strong peaks without
+            // lifting quiet bands toward full height as logarithmic scaling does.
             Style::Frequency => format!(
-                "showfreqs=s=32x180:rate={fps}:mode=bar:fscale=log:ascale=log:win_size=2048:colors=0x{color}|0x{color},scale=640:180:flags=neighbor,drawgrid=x=16:y=-4:w=20:h=184:t=4:c=black:replace=1"
+                "showfreqs=s=32x180:rate={fps}:mode=bar:fscale=log:ascale=cbrt:win_size=2048:colors=0x{color}|0x{color},scale=640:180:flags=neighbor,drawgrid=x=16:y=-4:w=20:h=184:t=4:c=black:replace=1"
             ),
             Style::Volume => {
                 // showvolume's color expression packs RGBA with red in the low byte.
@@ -146,4 +148,64 @@ pub(super) fn render(
         ));
     }
     job.check_cancelled()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires FFmpeg"]
+    fn frequency_amplitude_leaves_headroom_and_responds_to_level_changes() {
+        let config = Visualizer {
+            style: Style::Frequency,
+            color: "#ffffff".into(),
+            transparent: true,
+        };
+        let graph = format!("[0:a]{}[v]", config.filter(30, "1.000000"));
+        let measure = |source: &str| -> usize {
+            let pixels = Tool::Ffmpeg
+                .run(&[
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    source,
+                    "-filter_complex_threads",
+                    "1",
+                    "-filter_complex",
+                    &graph,
+                    "-map",
+                    "[v]",
+                    "-frames:v",
+                    "1",
+                    "-pix_fmt",
+                    "rgb24",
+                    "-f",
+                    "rawvideo",
+                    "-",
+                ])
+                .unwrap()
+                .stdout;
+            assert_eq!(pixels.len(), 640 * 180 * 3);
+            (0..32)
+                .map(|bar| {
+                    (0..180)
+                        .filter(|row| pixels[(row * 640 + bar * 20 + 8) * 3] > 200)
+                        .count()
+                })
+                .sum()
+        };
+        // Same noise seed at levels separated by 20 dB.
+        for rate in [8000, 44100, 48000] {
+            let loud = measure(&format!("anoisesrc=r={rate}:d=1:seed=42:a=0.8"));
+            let quiet = measure(&format!("anoisesrc=r={rate}:d=1:seed=42:a=0.08"));
+            assert!(loud > 32 * 30 && loud < 32 * 108, "rate={rate}: {loud}");
+            assert!(
+                quiet > 0 && quiet * 3 < loud * 2,
+                "rate={rate}: {quiet}/{loud}"
+            );
+        }
+    }
 }
