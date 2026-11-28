@@ -65,7 +65,7 @@ Rust / Tauri / TypeScript / Vite / pnpm / FFmpeg を使用しています。
 - [テスト・検証](docs/testing.md)
 - [環境構築とビルド](docs/setup.md)
 - [FFmpeg / FFprobe](docs/ffmpeg.md)
-- [実機検証チェックリスト](docs/mvp-validation.md)
+- [MVP時点の総合検証記録](docs/mvp-validation.md)
 - [Issues](https://github.com/naoiw/music-video-maker/issues)
 
 ## License

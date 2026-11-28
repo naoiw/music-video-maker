@@ -275,15 +275,12 @@ pub(crate) fn encode_video(
     drop(image);
     job.check_cancelled()?;
 
-    let visualizer_count = overlays
-        .iter()
-        .filter(|layer| layer.visualizer.is_some())
-        .count();
+    let has_visualizers = overlays.iter().any(|layer| layer.visualizer.is_some());
     // With finite audio-driven video, use measured PCM duration and explicit -t.
     // Retain the existing untouched-audio path when no visualizer is requested.
     let prepared = match audio_graph.as_deref() {
         Some(graph) => Some(prepare_audio(audio_path, graph, &audio_info, parent, job)?),
-        None if visualizer_count > 0 => Some(prepare_audio(
+        None if has_visualizers => Some(prepare_audio(
             audio_path,
             "anull",
             &audio_info,
@@ -334,7 +331,7 @@ pub(crate) fn encode_video(
         bitrate_kbps: settings.bitrate_kbps,
     };
     let (selected, reason) = encoder::select(settings.encoder, spec, job)?;
-    let progress = if visualizer_count > 0 {
+    let progress = if has_visualizers {
         (0.35, 0.65)
     } else if prepared.is_some() {
         (0.15, 0.85)
