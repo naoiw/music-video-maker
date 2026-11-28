@@ -18,14 +18,15 @@ body { margin: 0; }
 .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
 h1 { font-size: 24px; margin: 4px 0 0; }
 .status { color: var(--muted); font-size: 12px; text-align: right; }
-.workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 16px; }
+.workspace { display: grid; gap: 16px; }
+.tab-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 16px; }
+.tab-page[hidden] { display: none; }
 .workspace-tabs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--border); }
 .workspace-tabs [role=tab] { flex: 0 1 auto; border-color: transparent; background: transparent; border-radius: 6px 6px 0 0; border-bottom: 3px solid transparent; color: var(--muted); }
 .workspace-tabs [aria-selected=true] { background: var(--panel); color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 .workspace-drop-status { grid-column: 1 / -1; }
 .workspace-drop-status:empty { display: none; }
 .column { min-width: 0; display: grid; gap: 16px; }
-.column[hidden] { display: none; }
 .panel { padding: 18px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border); }
 h2 { font-size: 16px; margin: 0 0 16px; }
 h3 { font-size: 13px; margin: 0; }
@@ -64,7 +65,7 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .footer { padding-block: 16px 24px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 summary { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (max-width: 780px) { .workspace { grid-template-columns: 1fr; } .header, .workspace, .footer { padding-inline: 16px; } }
+@media (max-width: 780px) { .tab-page { grid-template-columns: 1fr; } .header, .workspace, .footer { padding-inline: 16px; } }
 @media (max-width: 440px) { .fields { grid-template-columns: 1fr; } .header { align-items: flex-start; } }
 
 .frequency-parameters { margin-left: 22px; }
@@ -74,7 +75,7 @@ summary { cursor: pointer; }
 
 #volume-reset { justify-self: end; padding: 4px 8px; font-size: 12px; }
 
-.audio-preview { display: grid; gap: 8px; margin-top: 16px; }
+.audio-preview { display: grid; gap: 8px; margin-top: 12px; }
 .audio-preview label { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
 .audio-preview output { color: var(--muted); font-variant-numeric: tabular-nums; }
 .audio-preview input[type=range] { width: 100%; padding: 0; margin: 0; accent-color: var(--accent); }

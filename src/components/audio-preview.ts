@@ -23,6 +23,7 @@ export function initializeAudioPreview(available: boolean): () => void {
   const original = element<HTMLButtonElement>("preview-original");
   const processed = element<HTMLButtonElement>("preview-processed");
   const status = element<HTMLElement>("audio-preview-status");
+  const sourceName = element<HTMLElement>("audio-adjust-source");
   const filterPanel = element<HTMLElement>("filter-title").parentElement;
   const sourceButton = element<HTMLButtonElement>("select-audio");
   const cache = new Map<Mode, string>();
@@ -34,6 +35,7 @@ export function initializeAudioPreview(available: boolean): () => void {
 
   function updateControls(): void {
     const audio = getSelectedAudio();
+    sourceName.textContent = audio ? `音声素材: ${audio.name}` : "「動画作成」タブで音声素材を選択してください。";
     const ready = available && !!audio && !sourceButton.disabled;
     start.disabled = !ready || busy;
     original.disabled = !ready || busy;
@@ -115,6 +117,8 @@ export function initializeAudioPreview(available: boolean): () => void {
         if (current !== generation) return;
         player.currentTime = Math.min(switchPosition, Math.max(0, player.duration - 0.05));
         status.textContent = `${label} · 同じ区間で比較できます。`;
+        // A delayed preview response must not start playback in the hidden tab.
+        if (player.closest("[hidden]")) return;
         void player.play().catch(() => {
           if (current === generation) status.textContent = `${label} · 再生ボタンから試聴してください。`;
         });

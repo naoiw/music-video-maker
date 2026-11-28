@@ -19,7 +19,10 @@ async function initialize(): Promise<void> {
   if (!status || !media) throw new Error("Missing status elements");
 
   try {
-    initializeWorkspaceTabs();
+    initializeWorkspaceTabs(document, panel => {
+      // Do not leave hidden audio playing without its playback controls.
+      if (panel.id !== "page-audio") document.querySelector<HTMLAudioElement>("#audio-preview")?.pause();
+    });
     const runtime = await getRuntimeInfo();
     status.textContent = runtime.kind === "desktop"
       ? `Desktop · v${runtime.version}`

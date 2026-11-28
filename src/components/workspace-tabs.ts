@@ -1,5 +1,5 @@
 /** Switch visibility only: every panel retains its controls and event listeners. */
-export function initializeWorkspaceTabs(root = document): void {
+export function initializeWorkspaceTabs(root = document, onActivate: (panel: HTMLElement) => void = () => {}): void {
   const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>("#workspace-tabs [role=tab]"));
   const panels = tabs.map(tab => {
     const panel = root.getElementById(tab.getAttribute("aria-controls") ?? "");
@@ -18,6 +18,7 @@ export function initializeWorkspaceTabs(root = document): void {
       panels[i].hidden = !active;
     });
     if (focus) tabs[index].focus();
+    onActivate(panels[index]);
   }
 
   tabs.forEach((tab, index) => {
