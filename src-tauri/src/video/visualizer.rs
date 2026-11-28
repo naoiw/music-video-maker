@@ -18,18 +18,10 @@ pub(super) enum Style {
     Spectrogram,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) enum AudioSource {
-    Original,
-    Processed,
-}
-
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Visualizer {
     pub(super) style: Style,
-    pub(super) audio_source: AudioSource,
     pub(super) color: String,
     pub(super) transparent: bool,
 }
@@ -54,8 +46,11 @@ impl Visualizer {
             Style::Waveform => format!(
                 "showwaves=s=640x180:mode=line:rate={fps}:colors=0x{color}|0x{color}:draw=full"
             ),
+            // One column per bar, then nearest-neighbor expansion. Mask the
+            // last four pixels of each 20-pixel cell; horizontal lines lie
+            // outside the canvas. The compositor keys the black gaps if needed.
             Style::Frequency => format!(
-                "showfreqs=s=640x180:rate={fps}:mode=bar:fscale=log:ascale=log:win_size=2048:colors=0x{color}|0x{color}"
+                "showfreqs=s=32x180:rate={fps}:mode=bar:fscale=log:ascale=log:win_size=2048:colors=0x{color}|0x{color},scale=640:180:flags=neighbor,drawgrid=x=16:y=-4:w=20:h=184:t=4:c=black:replace=1"
             ),
             Style::Volume => {
                 // showvolume's color expression packs RGBA with red in the low byte.

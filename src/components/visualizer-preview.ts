@@ -1,4 +1,4 @@
-import { visualizerLabels, type VisualizerConfig } from "../services/layers";
+import { FREQUENCY_BARS, visualizerLabels, type VisualizerConfig } from "../services/layers";
 
 /** A static placement guide, not a sample of the user's audio. */
 export function drawVisualizerGuide(canvas: HTMLCanvasElement, config: VisualizerConfig): void {
@@ -13,9 +13,10 @@ export function drawVisualizerGuide(canvas: HTMLCanvasElement, config: Visualize
   ctx.fillStyle = config.color;
   ctx.strokeStyle = config.color;
   if (config.style === "frequency") {
-    for (let i = 0; i < 64; i++) {
-      const h = 12 + 120 * Math.exp(-i / 38) * (0.35 + 0.65 * Math.abs(Math.sin(i * 1.7)));
-      ctx.fillRect(i * 10 + 1, 180 - h, 8, h);
+    const { count, pitch, width } = FREQUENCY_BARS;
+    for (let i = 0; i < count; i++) {
+      const h = 12 + 120 * Math.exp(-i / 19) * (0.35 + 0.65 * Math.abs(Math.sin(i * 1.7)));
+      ctx.fillRect(i * pitch, 180 - h, width, h);
     }
   } else if (config.style === "waveform") {
     ctx.lineWidth = 3;

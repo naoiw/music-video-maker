@@ -4,7 +4,7 @@ import { loadVisualPreview } from "./visual-preview";
 import {
   MAX_OVERLAYS, defaultLayerGeometry, defaultVisualizer, defaultVisualizerGeometry,
   layerPixelRect, moveLayer, parseLayerGeometry, validVisualizer, visualizerLabels, visualizerStyles,
-  type LayerGeometry, type OverlayLayer, type VisualizerConfig, type VisualizerStyle, type VisualizerAudioSource,
+  type LayerGeometry, type OverlayLayer, type VisualizerConfig, type VisualizerStyle,
 } from "../services/layers";
 import type { OutputSettings } from "../services/video";
 import { drawVisualizerGuide } from "./visualizer-preview";
@@ -99,7 +99,7 @@ export function initializeLayerEditor(hasBase: () => boolean, onChange: () => vo
     const details = document.createElement("p");
     details.className = "muted";
     details.textContent = source ? source.format + " · " + source.width + " × " + source.height + " px"
-      : "音声連動 · プレビューは配置イメージ（実音声ではありません）";
+      : "出力音声に連動 · プレビューは配置イメージ（実音声ではありません）";
     const actions = document.createElement("div");
     actions.className = "actions";
     const fields = document.createElement("div");
@@ -168,14 +168,6 @@ export function initializeLayerEditor(hasBase: () => boolean, onChange: () => vo
         style.append(option);
       }
       style.value = visualizer.style;
-      const audio = document.createElement("select");
-      for (const [value, label] of [["processed", "加工音"], ["original", "原音"]]) {
-        const option = document.createElement("option");
-        option.value = value;
-        option.textContent = label;
-        audio.append(option);
-      }
-      audio.value = visualizer.audioSource;
       const color = document.createElement("input");
       color.type = "color";
       color.value = visualizer.color;
@@ -188,7 +180,7 @@ export function initializeLayerEditor(hasBase: () => boolean, onChange: () => vo
       }
       background.value = visualizer.transparent ? "transparent" : "black";
       const controls: [string, HTMLElement][] = [
-        ["表示形式", style], ["連動対象", audio], ["色（スペクトログラムは固定）", color], ["背景", background],
+        ["表示形式", style], ["色（スペクトログラムは固定）", color], ["背景", background],
       ];
       for (const [label, control] of controls) {
         const wrapper = document.createElement("label");
@@ -198,7 +190,6 @@ export function initializeLayerEditor(hasBase: () => boolean, onChange: () => vo
       }
       const update = (): void => {
         visualizer.style = style.value as VisualizerStyle;
-        visualizer.audioSource = audio.value as VisualizerAudioSource;
         visualizer.color = color.value;
         visualizer.transparent = background.value === "transparent";
         color.disabled = visualizer.style === "spectrogram";
@@ -206,7 +197,6 @@ export function initializeLayerEditor(hasBase: () => boolean, onChange: () => vo
         onChange();
       };
       style.addEventListener("change", update);
-      audio.addEventListener("change", update);
       color.addEventListener("input", update);
       background.addEventListener("change", update);
       drawVisualizerGuide(image, visualizer);

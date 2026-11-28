@@ -10,4 +10,4 @@ macOSはHomebrewのffmpeg-full、Ubuntuはaptのffmpegを基本とする。setup
 
 #40 のGPUエンコードはオプション。FFmpegが h264_nvenc / h264_qsv / h264_amf / h264_videotoolbox を備えていても、実際の利用には対応するGPU/ドライバが必要。ソースのみの公開方針は維持し、GPU SDKや追加のバイナリを同梱しない。CPU libx264 は引き続き必須。
 
-#36で showfreqs / showwaves / showvolume / showspectrum / colorkey / apad / tpad と FFV1 エンコーダーを利用する。有限長の無音一時MKVに可視化してから通常のMP4合成に渡す。libx264、AACと既存GPUエンコーダーの要件は変更しない。
+#36で showfreqs / showwaves / showvolume / showspectrum / drawgrid / colorkey / apad / tpad と FFV1 エンコーダーを利用する。有限長の無音一時MKVに可視化してから通常のMP4合成に渡す。libx264、AACと既存GPUエンコーダーの要件は変更しない。

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultLayerGeometry, validLayerGeometry, parseLayerGeometry, layerPixelRect, moveLayer, MAX_OVERLAYS, defaultVisualizer, defaultVisualizerGeometry, validVisualizer, visualizerStyles } from "../src/services/layers.ts";
+import { defaultLayerGeometry, validLayerGeometry, parseLayerGeometry, layerPixelRect, moveLayer, MAX_OVERLAYS, defaultVisualizer, defaultVisualizerGeometry, validVisualizer, visualizerStyles, FREQUENCY_BARS } from "../src/services/layers.ts";
 
 test("defaults and precise percent parsing match the IPC contract", () => {
   assert.equal(MAX_OVERLAYS, 8);
@@ -38,9 +38,12 @@ test("reordering changes the back-to-front sequence without losing entries", () 
 
 test("visualizer defaults fit the canvas and validate only known settings", () => {
   assert.ok(validLayerGeometry(defaultVisualizerGeometry()));
-  assert.equal(defaultVisualizer().audioSource, "processed");
+  assert.equal("audioSource" in defaultVisualizer(), false);
+  assert.deepEqual(FREQUENCY_BARS, { count: 32, pitch: 20, width: 16 });
+  assert.equal(FREQUENCY_BARS.count * FREQUENCY_BARS.pitch, 640);
+  assert.equal(FREQUENCY_BARS.pitch - FREQUENCY_BARS.width, 4);
   for (const style of visualizerStyles) assert.ok(validVisualizer({ ...defaultVisualizer(), style }));
-  for (const patch of [{ style: "unknown" }, { audioSource: "mixed" }, { color: "#fff" }, { color: "#fffffg" }, { color: "red;evil" }, { transparent: "true" }]) {
+  for (const patch of [{ style: "unknown" }, { color: "#fff" }, { color: "#fffffg" }, { color: "red;evil" }, { transparent: "true" }]) {
     assert.equal(validVisualizer({ ...defaultVisualizer(), ...patch }), false);
   }
 });
