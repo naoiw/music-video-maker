@@ -1,8 +1,18 @@
-use super::*;
+use super::{output::positive_duration, *};
+
+mod visualizer_tests;
+
+fn cpu_settings() -> OutputSettings {
+    OutputSettings {
+        encoder: Encoder::Cpu,
+        ..OutputSettings::default()
+    }
+}
 
 fn overlay(path: &str, opacity: u32) -> OverlayLayer {
     OverlayLayer {
         path: path.into(),
+        visualizer: None,
         x: 2500,
         y: 2500,
         width: 5000,
@@ -15,10 +25,7 @@ fn overlay(path: &str, opacity: u32) -> OverlayLayer {
 fn validates_overlay_geometry_and_opacity() {
     let mut layer = overlay("test.png", 50);
     assert!(layer.validate().is_ok());
-    assert_eq!(
-        layer.pixel_rect(OutputSettings::default()),
-        (480, 270, 960, 540)
-    );
+    assert_eq!(layer.pixel_rect(cpu_settings()), (480, 270, 960, 540));
     layer.width = 7501;
     assert!(layer.validate().is_err());
     layer.width = 0;
@@ -40,7 +47,7 @@ fn layered_arguments_preserve_order_paths_and_audio_mapping() {
         "base.png",
         VisualKind::Png,
         "out.mp4",
-        OutputSettings::default(),
+        cpu_settings(),
         AudioTiming::Original("3.200000"),
         &[(&first, VisualKind::Png), (&second, VisualKind::Gif)],
     );
@@ -114,7 +121,7 @@ fn encodes_ordered_overlays_with_source_alpha() {
         output.to_str().unwrap(),
         OutputSettings {
             fit: ImageFit::Contain,
-            ..OutputSettings::default()
+            ..cpu_settings()
         },
         &[],
         &[
@@ -139,7 +146,7 @@ fn arguments_keep_paths_separate_and_map_only_requested_streams() {
         "cover %d.png",
         VisualKind::Png,
         "temp.mp4",
-        OutputSettings::default(),
+        cpu_settings(),
         AudioTiming::Original("3.200000"),
         &[],
     );
@@ -163,7 +170,7 @@ fn gif_arguments_use_normalized_infinite_loop() {
         "cover.gif",
         VisualKind::Gif,
         "temp.mp4",
-        OutputSettings::default(),
+        cpu_settings(),
         AudioTiming::Original("3.200000"),
         &[],
     );
@@ -195,10 +202,10 @@ fn refuses_existing_or_invalid_destination() {
 
 #[test]
 fn rejects_unverified_output() {
-    assert!(validate_output(b"{}", OutputSettings::default()).is_err());
+    assert!(validate_output(b"{}", cpu_settings()).is_err());
     assert!(validate_output(
         br#"{"streams":[],"format":{"duration":"2"}}"#,
-        OutputSettings::default(),
+        cpu_settings(),
     )
     .is_err());
     assert!(positive_duration("NaN").is_err());
@@ -233,7 +240,7 @@ fn encodes_png_and_jpeg() {
             audio.to_str().unwrap(),
             cover.to_str().unwrap(),
             output.to_str().unwrap(),
-            OutputSettings::default(),
+            cpu_settings(),
             &[],
             &[],
             &EncodeJob::default(),
@@ -246,7 +253,7 @@ fn encodes_png_and_jpeg() {
             audio.to_str().unwrap(),
             cover.to_str().unwrap(),
             output.to_str().unwrap(),
-            OutputSettings::default(),
+            cpu_settings(),
             &[],
             &[],
             &EncodeJob::default(),
@@ -340,7 +347,7 @@ fn encodes_gif_with_repeated_animation() {
                 output.to_str().unwrap(),
                 OutputSettings {
                     fit,
-                    ..OutputSettings::default()
+                    ..cpu_settings()
                 },
                 &[],
                 &[],
@@ -394,7 +401,7 @@ fn encodes_gif_with_repeated_animation() {
             output.to_str().unwrap(),
             OutputSettings {
                 fit: ImageFit::Contain,
-                ..OutputSettings::default()
+                ..cpu_settings()
             },
             &[],
             &[overlay(cover.to_str().unwrap(), 100)],
@@ -424,7 +431,7 @@ fn encodes_gif_with_repeated_animation() {
 
 #[test]
 fn validates_settings_and_generates_fit_filters() {
-    let defaults = OutputSettings::default();
+    let defaults = cpu_settings();
     assert!(defaults.validate().is_ok());
     assert_eq!(defaults.filter(), "setsar=1");
     let contain = OutputSettings {
@@ -438,6 +445,9 @@ fn validates_settings_and_generates_fit_filters() {
         fps: 60,
         crf: 16,
         fit: ImageFit::Cover,
+        encoder: Encoder::Cpu,
+        bitrate_kbps: 0,
+        foreground_percent: None,
     };
     assert!(cover.validate().is_ok());
     assert!(cover.filter().contains("crop=1080:1920"));
@@ -494,6 +504,9 @@ fn encodes_custom_output_settings() {
                 fps: 24,
                 crf: 24,
                 fit: ImageFit::Contain,
+                encoder: Encoder::Cpu,
+                bitrate_kbps: 0,
+                foreground_percent: None,
             },
         ),
         (
@@ -504,6 +517,9 @@ fn encodes_custom_output_settings() {
                 fps: 60,
                 crf: 16,
                 fit: ImageFit::Cover,
+                encoder: Encoder::Cpu,
+                bitrate_kbps: 0,
+                foreground_percent: None,
             },
         ),
     ] {
@@ -561,7 +577,7 @@ fn encodes_cancel_and_retry() {
                 audio.to_str().unwrap(),
                 cover.to_str().unwrap(),
                 output.to_str().unwrap(),
-                OutputSettings::default(),
+                cpu_settings(),
                 &[],
                 &[],
                 &job,
@@ -590,7 +606,7 @@ fn encodes_cancel_and_retry() {
         audio.to_str().unwrap(),
         cover.to_str().unwrap(),
         output.to_str().unwrap(),
-        OutputSettings::default(),
+        cpu_settings(),
         &[],
         &[],
         &EncodeJob::default(),
@@ -607,7 +623,7 @@ fn bounds_original_video_and_prepared_output_without_shortest() {
         "b.png",
         VisualKind::Png,
         "out.mp4",
-        OutputSettings::default(),
+        cpu_settings(),
         AudioTiming::Original("3.200000"),
         &[],
     );
@@ -622,7 +638,7 @@ fn bounds_original_video_and_prepared_output_without_shortest() {
         "b.png",
         VisualKind::Png,
         "out.mp4",
-        OutputSettings::default(),
+        cpu_settings(),
         AudioTiming::Prepared("3.200000"),
         &[],
     );
@@ -687,7 +703,7 @@ fn encodes_with_audio_filter_chain() {
     let settings = OutputSettings {
         width: 1080,
         height: 1080,
-        ..OutputSettings::default()
+        ..cpu_settings()
     };
     let cases = [
         ("original", "[]"),
@@ -769,6 +785,9 @@ fn accepts_every_supported_output_settings_combination() {
                         fps,
                         crf,
                         fit,
+                        encoder: Encoder::Cpu,
+                        bitrate_kbps: 0,
+                        foreground_percent: None,
                     };
                     assert!(settings.validate().is_ok());
                     let args = encoder_args(
@@ -808,7 +827,7 @@ fn output_verification_rejects_each_invalid_stream_property() {
         ],
         "format":{"duration":"2.01"}
     });
-    let settings = OutputSettings::default();
+    let settings = cpu_settings();
     let check =
         |value: &serde_json::Value| validate_output(&serde_json::to_vec(value).unwrap(), settings);
     assert_eq!(check(&valid).unwrap(), 2.01);
@@ -853,6 +872,9 @@ fn encodes_after_invalid_sources_and_verifies_published_file() {
         fps: 24,
         crf: 24,
         fit: ImageFit::Cover,
+        encoder: Encoder::Cpu,
+        bitrate_kbps: 0,
+        foreground_percent: None,
     };
     let filters: Vec<audio_filters::FilterEntry> =
         serde_json::from_str(r#"[{"enabled":true,"filter":{"kind":"gain","gainDb":-6}}]"#).unwrap();
@@ -993,7 +1015,7 @@ fn encodes_and_previews_extended_audio_inputs() {
                 output.to_str().unwrap(),
                 OutputSettings {
                     fit: ImageFit::Contain,
-                    ..OutputSettings::default()
+                    ..cpu_settings()
                 },
                 chain,
                 &[],
@@ -1081,7 +1103,7 @@ fn encodes_extended_visual_inputs_and_silent_video_previews() {
                 output.to_str().unwrap(),
                 OutputSettings {
                     fit,
-                    ..OutputSettings::default()
+                    ..cpu_settings()
                 },
                 &[],
                 &layers,
@@ -1124,7 +1146,7 @@ fn encodes_extended_visual_inputs_and_silent_video_previews() {
             output.to_str().unwrap(),
             OutputSettings {
                 fit,
-                ..OutputSettings::default()
+                ..cpu_settings()
             },
             &[],
             &[],
@@ -1284,7 +1306,7 @@ fn combines_independent_video_layers_and_uses_only_selected_audio() {
         output.to_str().unwrap(),
         OutputSettings {
             fit: ImageFit::Contain,
-            ..OutputSettings::default()
+            ..cpu_settings()
         },
         &filters,
         &[first, second],
@@ -1405,7 +1427,7 @@ fn rejects_wrong_streams_disguised_formats_and_recovers() {
     let output = dir.path().join("retry.mp4");
     let settings = OutputSettings {
         fit: ImageFit::Cover,
-        ..OutputSettings::default()
+        ..cpu_settings()
     };
     assert!(encode_video(
         audio.to_str().unwrap(),
@@ -1429,4 +1451,119 @@ fn rejects_wrong_streams_disguised_formats_and_recovers() {
     )
     .unwrap();
     assert!((info.duration_seconds - 1.2).abs() < 0.2);
+}
+
+// An explicitly unsupported choice must still produce a valid MP4 on CPU,
+// even on CI hosts without physical GPU access.
+#[test]
+#[ignore = "requires FFmpeg and FFprobe"]
+fn falls_back_to_cpu_for_unavailable_hardware() {
+    let dir = tempfile::tempdir().unwrap();
+    let audio = dir.path().join("audio.wav");
+    let image = dir.path().join("cover.png");
+    Tool::Ffmpeg
+        .run(&[
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=1.2",
+            "-c:a",
+            "pcm_s16le",
+            audio.to_str().unwrap(),
+        ])
+        .unwrap();
+    image::RgbImage::new(64, 48).save(&image).unwrap();
+    let unavailable = if cfg!(target_os = "macos") {
+        Encoder::Nvenc
+    } else {
+        Encoder::Videotoolbox
+    };
+    for (name, requested, bitrate_kbps) in [
+        ("fallback", unavailable, 0),
+        ("auto", Encoder::Auto, 0),
+        ("bitrate-fallback", unavailable, 1000),
+    ] {
+        let output = dir.path().join(format!("{name}.mp4"));
+        let result = encode_video(
+            audio.to_str().unwrap(),
+            image.to_str().unwrap(),
+            output.to_str().unwrap(),
+            OutputSettings {
+                encoder: requested,
+                bitrate_kbps,
+                fit: ImageFit::Contain,
+                ..cpu_settings()
+            },
+            &[],
+            &[],
+            &EncodeJob::default(),
+        )
+        .unwrap();
+        if requested == unavailable {
+            assert_eq!(result.encoder, Encoder::Cpu);
+        }
+        assert_eq!(
+            result.encoder == Encoder::Cpu,
+            result.fallback_reason.is_some()
+        );
+        assert!((result.duration_seconds - 1.2).abs() < 0.2);
+        assert!(output.is_file());
+        eprintln!(
+            "{name}: {:?}, {:.2}s",
+            result.encoder, result.elapsed_seconds
+        );
+    }
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 5);
+}
+
+#[test]
+fn bitrate_settings_are_validated_and_passed_to_output() {
+    assert_eq!(OutputSettings::default().encoder, Encoder::Auto);
+    let mut settings = cpu_settings();
+    settings.bitrate_kbps = 123;
+    assert!(settings.validate().is_err());
+    settings.bitrate_kbps = 1000;
+    assert!(settings.validate().is_ok());
+    let args = encoder_args(
+        "music.mp3",
+        "base.png",
+        VisualKind::Png,
+        "out.mp4",
+        settings,
+        AudioTiming::Original("3.200000"),
+        &[],
+    );
+    assert!(args.windows(2).any(|pair| pair == ["-b:v", "1000k"]));
+    assert!(args.windows(2).any(|pair| pair == ["-b:a", "192k"]));
+    assert!(!args.iter().any(|arg| arg == "-crf"));
+}
+
+#[test]
+fn foreground_size_preserves_legacy_fit_and_validates_new_steps() {
+    let defaults = cpu_settings();
+    assert_eq!(defaults.foreground_percent(), 80);
+    let mut settings = OutputSettings {
+        fit: ImageFit::Contain,
+        ..defaults
+    };
+    assert_eq!(settings.foreground_percent(), 100);
+    for percent in (5..=100).step_by(5) {
+        settings.foreground_percent = Some(percent);
+        assert!(settings.validate().is_ok());
+        assert!(settings
+            .filter()
+            .contains(&format!("scale=1920:{}:", 1080 * percent / 100)));
+        assert!(settings.filter().contains("pad=1920:1080"));
+    }
+    settings.foreground_percent = Some(81);
+    assert!(settings.validate().is_err());
+    settings.foreground_percent = Some(65);
+    settings.fit = ImageFit::Blurred;
+    assert!(settings
+        .animated_blurred_filter()
+        .contains("[fg]scale=1920:702:"));
+    settings.fit = ImageFit::Cover;
+    assert!(settings.filter().contains("scale=1920:1080:"));
 }

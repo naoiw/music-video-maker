@@ -1,9 +1,11 @@
 import "./styles.css";
+import { initializeWorkspaceTabs } from "./components/workspace-tabs";
 import { reportError } from "./components/diagnostics";
 import { initializeAudioSource } from "./components/audio-source";
 import { initializeAudioFilters } from "./components/audio-filters";
 import { initializeAudioPreview } from "./components/audio-preview";
-import { initializePresets } from "./components/presets";
+import { initializeAudioAnalysis } from "./components/audio-analysis";
+import { initializePresets, initializeVisualPresets } from "./components/presets";
 import { initializeSettingsPersistence, restoreSettings } from "./components/settings";
 import { initializeSourceDrop } from "./components/source-drop";
 import { initializeExport } from "./components/export";
@@ -17,6 +19,10 @@ async function initialize(): Promise<void> {
   if (!status || !media) throw new Error("Missing status elements");
 
   try {
+    initializeWorkspaceTabs(document, panel => {
+      // Do not leave hidden audio playing without its playback controls.
+      if (panel.id !== "page-audio") document.querySelector<HTMLAudioElement>("#audio-preview")?.pause();
+    });
     const runtime = await getRuntimeInfo();
     status.textContent = runtime.kind === "desktop"
       ? `Desktop · v${runtime.version}`
@@ -36,7 +42,9 @@ async function initialize(): Promise<void> {
     }
     const available = Boolean(result.ffmpeg.version && result.ffprobe.version);
     const refreshFilters = initializeAudioFilters(available);
-    const refreshPreview = initializeAudioPreview(available);
+    const refreshAudioPreview = initializeAudioPreview(available);
+    const analysis = initializeAudioAnalysis(available, () => refreshExport());
+    const refreshPreview = () => { refreshAudioPreview(); analysis.refresh(); };
     const loadAudio = result.ffprobe.version ? initializeAudioSource(() => {
       refreshFilters();
       refreshPreview();
@@ -46,9 +54,9 @@ async function initialize(): Promise<void> {
       const audioStatus = document.querySelector<HTMLElement>("#audio-status");
       if (audioStatus) audioStatus.textContent = "FFprobeが必要です。実行環境を確認してください。";
     }
-    refreshExport = initializeExport(available, refreshPreview, layerEditor);
-    const applyFilterSettings = initializeSettingsPersistence(savedSettings, refreshFilters);
-    await initializePresets(applyFilterSettings);
+    refreshExport = initializeExport(available, refreshPreview, layerEditor, analysis.isBusy);
+    const { applyFilters, applyVisual } = initializeSettingsPersistence(savedSettings, refreshFilters, refreshExport);
+    await Promise.all([initializePresets(applyFilters), initializeVisualPresets(applyVisual)]);
     // Failure to register native drag/drop must not disable the existing dialogs.
     await initializeSourceDrop(loadAudio, loadVisual, layerEditor.load).catch(error => {
       const dropStatus = document.querySelector<HTMLElement>("#source-drop-status");

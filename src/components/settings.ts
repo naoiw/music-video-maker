@@ -1,10 +1,11 @@
 import { reportError } from "./diagnostics";
 import { readSavedSettings, writeSavedSettings } from "../services/settings";
 import {
-  defaultSettings, isSettingId, parseSettings, settingsFields,
+  defaultSettings, isSettingId, parseSettings, settingsFields, visualPresetIds,
   validateSettings, type SettingsValues,
 } from "../services/settings-schema";
 import { filterIds, validateFilterSettings, type FilterSettings } from "../services/preset-schema";
+import { validateVisualSettings, type VisualSettings } from "../services/visual-preset-schema";
 import { createSettingsWriter, type SaveState } from "../services/settings-writer";
 
 import { applySettingControls as apply, readSettingControls as readValues } from "../services/settings-controls";
@@ -15,6 +16,10 @@ function snapshot(): SettingsValues | null {
 
 export function snapshotFilterSettings(): FilterSettings | null {
   return validateFilterSettings(readValues(filterIds));
+}
+
+export function snapshotVisualSettings(): VisualSettings | null {
+  return validateVisualSettings(readValues(visualPresetIds));
 }
 
 function status(): HTMLElement {
@@ -44,7 +49,8 @@ export async function restoreSettings(): Promise<SettingsValues | null> {
 export function initializeSettingsPersistence(
   initial: SettingsValues | null,
   refreshFilters: () => void,
-): (values: FilterSettings) => void {
+  refreshExport: () => void,
+): { applyFilters: (values: FilterSettings) => void; applyVisual: (values: VisualSettings) => void } {
   const reset = document.querySelector<HTMLButtonElement>("#settings-reset");
   const filterPanel = document.getElementById("filter-title")?.parentElement;
   if (!reset || !filterPanel) throw new Error("Missing settings elements");
@@ -91,8 +97,15 @@ export function initializeSettingsPersistence(
     apply(defaultSettings());
     refreshAndPersist();
   });
-  return values => {
-    apply({ ...defaultSettings(), ...values }, filterIds);
-    refreshAndPersist();
+  return {
+    applyFilters(values) {
+      apply(values, filterIds);
+      refreshAndPersist();
+    },
+    applyVisual(values) {
+      apply(values, visualPresetIds);
+      refreshExport();
+      persist();
+    },
   };
 }

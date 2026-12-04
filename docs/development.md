@@ -48,6 +48,8 @@ Issue の自動クローズは同一リポジトリの develop 向けマージ�
 
 ## テストの実行と追加
 
+PR作成前に可能な環境ではフロントエンドの `pnpm run typecheck`・`pnpm test` と `cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check`、`cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` を実行する。利用できないツールチェーンがある場合は未検証範囲をPRに明示し、CIの結果で確認する。検証基準を緩和して通過させない。
+
 [テスト・検証](testing.md) を参照。FFmpeg が必要な結合テストは理由付きの ignore を付け、CI では全件を直列実行する。外部素材をコミットせず、テスト内で生成する。
 
 ## ソース版の管理

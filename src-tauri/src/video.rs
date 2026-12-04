@@ -1,14 +1,18 @@
-use crate::{audio, audio_filters, encode_job, ffmpeg::Tool, visual};
+use crate::{audio, audio_filters, encode_job, encoder, ffmpeg::Tool, visual};
 use encode_job::{EncodeJob, Phase};
+use encoder::{Encoder, ProbeSpec};
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Mutex;
 
 mod arguments;
 mod output;
+mod prepared_audio;
+mod visualizer;
 
 use arguments::{encoder_args, AudioTiming, VisualKind};
-use output::{positive_duration, validate_destination, validate_output};
+use output::{validate_destination, validate_output};
+use prepared_audio::prepare_audio;
 
 static ENCODE_LOCK: Mutex<()> = Mutex::new(());
 
@@ -27,6 +31,12 @@ pub(crate) struct OutputSettings {
     fps: u32,
     crf: u32,
     fit: ImageFit,
+    #[serde(default, rename = "foregroundPercent")]
+    foreground_percent: Option<u32>,
+    #[serde(default)]
+    encoder: Encoder,
+    #[serde(default, rename = "bitrateKbps")]
+    bitrate_kbps: u32,
 }
 
 impl Default for OutputSettings {
@@ -37,6 +47,9 @@ impl Default for OutputSettings {
             fps: 30,
             crf: 20,
             fit: ImageFit::Blurred,
+            foreground_percent: None,
+            encoder: Encoder::Auto,
+            bitrate_kbps: 0,
         }
     }
 }
@@ -50,7 +63,25 @@ impl OutputSettings {
         if !matches!(self.fps, 24 | 30 | 60) || !matches!(self.crf, 16 | 20 | 24) {
             return Err("非対応の FPS または画質設定です。".into());
         }
+        if !matches!(
+            self.bitrate_kbps,
+            0 | 100 | 250 | 500 | 1000 | 2000 | 4000 | 8000 | 12000
+        ) {
+            return Err("非対応の映像ビットレートです。".into());
+        }
+        if !visual::valid_foreground_percent(self.foreground_percent()) {
+            return Err("前景サイズは5～100%の5%刻みで指定してください。".into());
+        }
         Ok(())
+    }
+
+    fn foreground_percent(self) -> u32 {
+        self.foreground_percent
+            .unwrap_or(if matches!(self.fit, ImageFit::Blurred) {
+                80
+            } else {
+                100
+            })
     }
 
     // GIFs retain their timing and frames, so compose both layers in FFmpeg.
@@ -58,7 +89,7 @@ impl OutputSettings {
     fn animated_blurred_filter(self) -> String {
         let (width, height) = (self.width, self.height);
         let (small_width, small_height) = (width / 4, height / 4);
-        let max_height = height * 4 / 5;
+        let max_height = height * self.foreground_percent() / 100;
         let sigma = f64::from(width.min(height)) * 0.02 / 4.0;
         format!(
             "format=gbrap,premultiply=inplace=1,format=rgb24,split=2[bg][fg];\
@@ -82,8 +113,13 @@ impl OutputSettings {
                 format!("crop={width}:{height}:(iw-ow)/2:(ih-oh)/2"),
             ),
         };
+        let target_height = if matches!(self.fit, ImageFit::Contain) {
+            height * self.foreground_percent() / 100
+        } else {
+            height
+        };
         format!(
-            "scale={width}:{height}:force_original_aspect_ratio={mode}:force_divisible_by=2:out_range=tv,{placement},setsar=1"
+            "scale={width}:{target_height}:force_original_aspect_ratio={mode}:force_divisible_by=2:out_range=tv,{placement},setsar=1"
         )
     }
 }
@@ -93,6 +129,9 @@ impl OutputSettings {
 pub(crate) struct VideoInfo {
     duration_seconds: f64,
     size_bytes: u64,
+    encoder: Encoder,
+    fallback_reason: Option<String>,
+    elapsed_seconds: f64,
 }
 
 const MAX_OVERLAYS: usize = 8;
@@ -101,7 +140,10 @@ const COORDINATE_SCALE: u32 = 10_000;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct OverlayLayer {
+    #[serde(default)]
     path: String,
+    #[serde(default)]
+    visualizer: Option<visualizer::Visualizer>,
     x: u32,
     y: u32,
     width: u32,
@@ -124,6 +166,20 @@ impl OverlayLayer {
                 "レイヤーの位置・サイズ・不透明度が無効です。",
             ));
         }
+        if let Some(visualizer) = &self.visualizer {
+            if !self.path.is_empty() {
+                return Err(crate::errors::tagged(
+                    "OUTPUT_SETTINGS",
+                    "ビジュアライザーに素材パスは指定できません。",
+                ));
+            }
+            visualizer.validate()?;
+        } else if self.path.is_empty() {
+            return Err(crate::errors::tagged(
+                "INPUT_IMAGE",
+                "レイヤー素材がありません。",
+            ));
+        }
         Ok(())
     }
 
@@ -136,106 +192,6 @@ impl OverlayLayer {
     }
 }
 
-struct PreparedAudio {
-    _directory: tempfile::TempDir,
-    path: PathBuf,
-    duration: f64,
-}
-
-// Finish the whole filter chain before muxing. Some FFmpeg versions handle
-// buffered audio and -shortest differently when both encoders run together.
-fn prepare_audio(
-    audio_path: &str,
-    graph: &str,
-    info: &audio::AudioInfo,
-    parent: &Path,
-    job: &EncodeJob,
-) -> Result<PreparedAudio, String> {
-    let directory = tempfile::Builder::new()
-        .prefix(".music-video-maker-audio-")
-        .tempdir_in(parent)
-        .map_err(|error| {
-            crate::errors::io_error("音声の一時フォルダを作成できません", &error, "OUTPUT_IO")
-        })?;
-    let path = directory.path().join("filtered.wav");
-    let output = path
-        .to_str()
-        .ok_or_else(|| "音声の一時パスを処理できません。".to_owned())?;
-    let rate = info.sample_rate.to_string();
-    let channels = info.channels.to_string();
-    encode_job::run_ffmpeg(
-        &[
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-nostdin",
-            "-nostats",
-            "-progress",
-            "pipe:1",
-            "-xerror",
-            "-y",
-            "-protocol_whitelist",
-            "file",
-            "-format_whitelist",
-            audio::AUDIO_FORMATS,
-            "-i",
-            audio_path,
-            "-map",
-            "0:a:0",
-            "-map_metadata",
-            "-1",
-            "-af",
-            graph,
-            "-ar",
-            &rate,
-            "-ac",
-            &channels,
-            "-c:a",
-            "pcm_f32le",
-            "-f",
-            "wav",
-            "-rf64",
-            "auto",
-            output,
-        ],
-        job,
-        Phase::Filtering,
-        (0.0, 0.15),
-    )?;
-    job.check_cancelled()?;
-    let probe = Tool::Ffprobe.run(&[
-        "-v",
-        "error",
-        "-protocol_whitelist",
-        "file",
-        "-f",
-        "wav",
-        "-show_entries",
-        "format=duration",
-        "-of",
-        "default=noprint_wrappers=1:nokey=1",
-        "-i",
-        output,
-    ])?;
-    let duration = positive_duration(String::from_utf8_lossy(&probe.stdout).trim())
-        .map_err(|error| crate::errors::tagged("OUTPUT_VERIFY", error))?;
-    if (duration - info.duration_seconds).abs() > 0.2 {
-        return Err(crate::errors::tagged(
-            "OUTPUT_VERIFY",
-            format!(
-                "音声加工後の長さが入力と一致しません（入力 {:.3} 秒、加工後 {duration:.3} 秒）。",
-                info.duration_seconds
-            ),
-        ));
-    }
-    job.check_cancelled()?;
-    Ok(PreparedAudio {
-        _directory: directory,
-        path,
-        duration,
-    })
-}
-
 pub(crate) fn encode_video(
     audio_path: &str,
     visual_path: &str,
@@ -245,6 +201,7 @@ pub(crate) fn encode_video(
     overlays: &[OverlayLayer],
     job: &EncodeJob,
 ) -> Result<VideoInfo, String> {
+    let started = std::time::Instant::now();
     job.check_cancelled()?;
     settings
         .validate()
@@ -287,9 +244,13 @@ pub(crate) fn encode_video(
     };
     let mut layer_copies = overlays.to_vec();
     let mut gif_files = Vec::new();
-    let mut prepared_overlays = Vec::with_capacity(overlays.len());
+    let mut kinds = Vec::with_capacity(overlays.len());
     for layer in &mut layer_copies {
         job.check_cancelled()?;
+        if layer.visualizer.is_some() {
+            kinds.push(VisualKind::Visualizer);
+            continue;
+        }
         let info = visual::inspect_visual(&layer.path)?;
         let kind = VisualKind::from_format(info.format)?;
         if matches!(kind, VisualKind::Gif) {
@@ -300,12 +261,17 @@ pub(crate) fn encode_video(
                 .to_owned();
             gif_files.push(temporary);
         }
-        prepared_overlays.push((&*layer, kind));
+        kinds.push(kind);
     }
     // Static sources use the same precomposed PNG as their preview. Animated
     // sources bypass this step so both layers can retain every source frame.
     let composed = if matches!(settings.fit, ImageFit::Blurred) && !source.is_animated() {
-        let canvas = visual::blurred_image(&image, settings.width, settings.height)?;
+        let canvas = visual::blurred_image(
+            &image,
+            settings.width,
+            settings.height,
+            settings.foreground_percent(),
+        )?;
         let directory = tempfile::Builder::new()
             .prefix(".music-video-maker-image-")
             .tempdir_in(parent)
@@ -334,8 +300,18 @@ pub(crate) fn encode_video(
     drop(image);
     job.check_cancelled()?;
 
+    let has_visualizers = overlays.iter().any(|layer| layer.visualizer.is_some());
+    // With finite audio-driven video, use measured PCM duration and explicit -t.
+    // Retain the existing untouched-audio path when no visualizer is requested.
     let prepared = match audio_graph.as_deref() {
         Some(graph) => Some(prepare_audio(audio_path, graph, &audio_info, parent, job)?),
+        None if has_visualizers => Some(prepare_audio(
+            audio_path,
+            "anull",
+            &audio_info,
+            parent,
+            job,
+        )?),
         None => None,
     };
     let expected_duration = prepared
@@ -355,6 +331,10 @@ pub(crate) fn encode_video(
         None => audio_path,
     };
 
+    let visualizer_directory =
+        visualizer::prepare_layers(&mut layer_copies, input, settings, &duration, parent, job)?;
+    let prepared_overlays: Vec<_> = layer_copies.iter().zip(kinds).collect();
+
     // Stage on the same filesystem; publish only after successful verification.
     let temporary = tempfile::Builder::new()
         .prefix(".music-video-maker-")
@@ -368,47 +348,74 @@ pub(crate) fn encode_video(
         .to_str()
         .ok_or_else(|| "一時ファイルのパスを処理できません。".to_owned())?;
 
-    let args = encoder_args(
-        input,
-        visual_path,
-        source,
-        temp_path,
-        settings,
-        timing,
-        &prepared_overlays,
-    );
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let progress = if prepared.is_some() {
+    let spec = ProbeSpec {
+        width: settings.width,
+        height: settings.height,
+        fps: settings.fps,
+        quality: settings.crf,
+        bitrate_kbps: settings.bitrate_kbps,
+    };
+    let (selected, reason) = encoder::select(settings.encoder, spec, job)?;
+    let progress = if has_visualizers {
+        (0.35, 0.65)
+    } else if prepared.is_some() {
         (0.15, 0.85)
     } else {
         (0.0, 1.0)
     };
-    encode_job::run_ffmpeg(&args, job, Phase::Encoding, progress)?;
-    job.set_phase(Phase::Verifying);
-    job.check_cancelled()?;
-
-    let probe = Tool::Ffprobe.run(&[
-        "-v",
-        "error",
-        "-protocol_whitelist",
-        "file",
-        "-show_entries",
-        "stream=codec_name,codec_type,width,height,pix_fmt,r_frame_rate,duration:format=duration",
-        "-of",
-        "json",
-        "-i",
-        temp_path,
-    ])?;
-    let duration_seconds = validate_output(&probe.stdout, settings)
-        .map_err(|error| crate::errors::tagged("OUTPUT_VERIFY", error))?;
-    if (duration_seconds - expected_duration).abs() > 0.2 {
-        return Err(crate::errors::tagged(
-            "OUTPUT_VERIFY",
-            format!(
-                "動画の長さが音声と一致しません（動画 {duration_seconds:.3} 秒、音声 {expected_duration:.3} 秒）。"
-            ),
-        ));
-    }
+    let (duration_seconds, actual_encoder, fallback_reason) = encoder::with_fallback(
+        selected,
+        reason,
+        job,
+        |encoder, fallback| {
+            job.begin_encoding_attempt(encoder, fallback, progress.0)?;
+            // Discard partial hardware output before a CPU retry.
+            if fallback {
+                std::fs::File::create(temp_path).map_err(|error| {
+                    crate::errors::io_error("一時ファイルを初期化できません", &error, "OUTPUT_IO")
+                })?;
+            }
+            let args = encoder_args(
+                input,
+                visual_path,
+                source,
+                temp_path,
+                OutputSettings {
+                    encoder,
+                    ..settings
+                },
+                timing,
+                &prepared_overlays,
+            );
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            encode_job::run_ffmpeg(&args, job, Phase::Encoding, progress)?;
+            job.set_phase(Phase::Verifying);
+            job.check_cancelled()?;
+            let probe = Tool::Ffprobe.run(&[
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-show_entries",
+                "stream=codec_name,codec_type,width,height,pix_fmt,r_frame_rate,duration:format=duration",
+                "-of",
+                "json",
+                "-i",
+                temp_path,
+            ])?;
+            let duration_seconds = validate_output(&probe.stdout, settings)
+                .map_err(|error| crate::errors::tagged("OUTPUT_VERIFY", error))?;
+            if (duration_seconds - expected_duration).abs() > 0.2 {
+                return Err(crate::errors::tagged(
+                    "OUTPUT_VERIFY",
+                    format!(
+                        "動画の長さが音声と一致しません（動画 {duration_seconds:.3} 秒、音声 {expected_duration:.3} 秒）。"
+                    ),
+                ));
+            }
+            Ok(duration_seconds)
+        },
+    )?;
     let size_bytes = std::fs::metadata(temp_path)
         .map_err(|error| {
             crate::errors::io_error("出力ファイルを確認できません", &error, "OUTPUT_IO")
@@ -419,9 +426,13 @@ pub(crate) fn encode_video(
         crate::errors::io_error("動画を保存できません", &error.error, "OUTPUT_IO")
     })?;
 
+    drop(visualizer_directory);
     Ok(VideoInfo {
         duration_seconds,
         size_bytes,
+        encoder: actual_encoder,
+        fallback_reason,
+        elapsed_seconds: started.elapsed().as_secs_f64(),
     })
 }
 

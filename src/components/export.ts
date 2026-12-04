@@ -1,16 +1,19 @@
 import { reportError } from "./diagnostics";
 import { parseOutputSettings, outputIds } from "../services/settings-schema";
+import { bitrateLabel, encoderLabels } from "../services/encoder";
 import { readSettingControls } from "../services/settings-controls";
 import { getSelectedAudio } from "./audio-source";
 import { getFilterChain } from "./audio-filters";
 import { getSelectedVisual, refreshVisualPreview } from "./visual-source";
 import type { LayerEditor } from "./layer-editor";
+import { initializeEncoderControls } from "./encoder-controls";
 import { cancelEncode, encodeVideo, getEncodeProgress, selectOutput, type OutputSettings } from "../services/video";
 
 export function initializeExport(
   available: boolean,
   refreshPreview: () => void,
   layerEditor: LayerEditor,
+  analysisBusy: () => boolean,
 ): () => void {
   const audioButton = document.querySelector<HTMLButtonElement>("#select-audio");
   const visualButton = document.querySelector<HTMLButtonElement>("#select-visual");
@@ -25,11 +28,13 @@ export function initializeExport(
   const resolution = document.querySelector<HTMLSelectElement>("#resolution");
   const fps = document.querySelector<HTMLSelectElement>("#fps");
   const fit = document.querySelector<HTMLSelectElement>("#fit");
-  const quality = document.querySelector<HTMLSelectElement>("#quality");
+  const foreground = document.querySelector<HTMLInputElement>("#foreground-percent");
+  const blur = document.querySelector<HTMLInputElement>("#blur-background");
+  const foregroundLabel = document.querySelector<HTMLOutputElement>("#foreground-percent-value");
   const preview = document.querySelector<HTMLElement>("#visual-preview");
   const filterPanel = document.querySelector<HTMLElement>("#filter-title")?.parentElement;
   const filterSummary = document.querySelector<HTMLElement>("#export-filter-summary");
-  if (!filterPanel || !filterSummary || !fieldset || !resolution || !fps || !fit || !quality || !preview ||
+  if (!filterPanel || !filterSummary || !fieldset || !resolution || !fps || !fit || !foreground || !blur || !foregroundLabel || !preview ||
       !audioButton || !visualButton || !resetSettingsButton || !outputButton || !startButton ||
       !outputName || !status || !progress || !cancelButton) {
     throw new Error("Missing export elements");
@@ -42,6 +47,7 @@ export function initializeExport(
   let activeJobId: number | null = null;
   let cancelRequested = false;
   let canCancel = false;
+  const encoderControls = initializeEncoderControls(available, () => encoding, refresh);
 
   function readSettings(): OutputSettings | null {
     return parseOutputSettings(readSettingControls(outputIds));
@@ -55,6 +61,9 @@ export function initializeExport(
   function refresh(): void {
     const settings = readSettings();
     fieldset!.disabled = !available || encoding;
+    foreground!.disabled = blur!.disabled = fit!.value === "cover";
+    foregroundLabel!.value = `${foreground!.value}%`;
+    encoderControls.refresh(settings?.bitrateKbps ?? 0);
     layerEditor.refresh(settings, encoding);
     resetSettingsButton!.disabled = encoding;
     for (const section of filterPanel!.querySelectorAll<HTMLFieldSetElement>(":scope > fieldset")) {
@@ -66,25 +75,30 @@ export function initializeExport(
     if (settings) {
       preview!.dataset.resolution = resolution!.value;
       preview!.dataset.fit = settings.fit;
+      preview!.style.setProperty("--foreground-size", `${settings.foregroundPercent}%`);
       refreshVisualPreview(settings);
     }
     const audio = getSelectedAudio();
     const visual = getSelectedVisual();
     outputButton!.disabled = !available || encoding || choosingOutput;
-    startButton!.disabled = !available || encoding || choosingOutput ||
+    startButton!.disabled = !available || encoding || choosingOutput || analysisBusy() ||
       audioButton!.disabled || visualButton!.disabled ||
-      !audio || !visual || !outputPath || !settings || !validFilterInputs() || !layerEditor.ready();
+      !audio || !visual || !outputPath || !settings || !validFilterInputs() || !layerEditor.ready() ||
+      encoderControls.blocksExport(settings.encoder);
     if (encoding || choosingOutput) return;
     progress!.value = 0;
     status!.textContent = !available ? "FFmpegとFFprobeが必要です。" :
+      analysisBusy() ? "音声解析の終了後に動画を生成できます。" :
       !audio || !visual || !outputPath ? "音声・画像と保存先を選択してください。" :
       !settings ? "出力設定が無効です。" :
       !layerEditor.ready() ? "追加レイヤーの読み込み・設定を確認してください。" :
       !validFilterInputs() ? "音声フィルタの設定値を確認してください。" :
-      `${settings.width} × ${settings.height} / ${settings.fps} fps / CRF ${settings.crf} で生成できます。`;
+      encoderControls.blocksExport(settings.encoder) ? "GPU の検出結果を確認しています…" :
+      `${settings.width} × ${settings.height} / ${settings.fps} fps / ${bitrateLabel(settings.encoder, settings.crf, settings.bitrateKbps)} / ${encoderLabels[settings.encoder]} で生成できます。`;
   }
 
   fieldset.addEventListener("change", refresh);
+  foreground.addEventListener("input", refresh);
   filterPanel.addEventListener("input", refresh);
   filterPanel.addEventListener("change", refresh);
   filterPanel.addEventListener("click", event => {
@@ -135,7 +149,8 @@ export function initializeExport(
         : 0;
       progress!.value = percent;
       const stage = info.phase === "filtering" ? "音声を加工しています" : "動画を生成しています";
-      status!.textContent = `${stage}… ${Math.floor(percent)}%`;
+      const method = info.encoder ? ` · ${encoderLabels[info.encoder]}${info.fallback ? "（GPUから切替）" : ""}` : "";
+      status!.textContent = `${stage}… ${Math.floor(percent)}%${method}`;
     } catch {
       // Progress transport errors must not interrupt the actual encode.
     }
@@ -191,7 +206,11 @@ export function initializeExport(
     try {
       const info = await encodeVideo(audio.path, visual.path, outputPath, settings, filters, id, layerEditor.getOverlays());
       succeeded = true;
-      resultMessage = `生成完了 · ${info.durationSeconds.toFixed(1)} 秒 · ${(info.sizeBytes / 1024 / 1024).toFixed(2)} MiB`;
+      resultMessage = `生成完了 · ${info.durationSeconds.toFixed(1)} 秒 · ${(info.sizeBytes / 1024 / 1024).toFixed(2)} MiB · ${encoderLabels[info.encoder]} · 所要 ${info.elapsedSeconds.toFixed(1)} 秒`;
+      if (info.fallbackReason) {
+        reportError("encode", `[MVM:PROCESS_FAILED] GPU から CPU に切り替えました: ${info.fallbackReason}`);
+        resultMessage += "（GPU利用不可・CPUで生成成功。詳細は診断情報）";
+      }
       // Require a new destination for the next export; never overwrite.
       outputPath = null;
     } catch (error) {
@@ -214,5 +233,6 @@ export function initializeExport(
   });
 
   refresh();
+  void encoderControls.detect();
   return refresh;
 }
